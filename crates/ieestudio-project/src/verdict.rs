@@ -218,6 +218,25 @@ impl Verdict {
         self
     }
 
+    /// Subtableros sin área cuya carga mínima de alumbrado (220-12) se
+    /// verificó con el área total en el alimentador general (decisión 0037).
+    /// No es una verificación omitida: se anota para que la memoria lo diga.
+    pub fn with_minimum_at_source(mut self, profile: &Profile, panels: &[String]) -> Self {
+        if panels.is_empty() {
+            return self;
+        }
+        self.out_of_scope.push(OutOfScope {
+            name: "Carga mínima de alumbrado por tablero".into(),
+            resolve_with: format!(
+                "por criterio del proyecto se verificó con el área total en el alimentador general; {} se {} con su carga capturada",
+                join_names(panels),
+                if panels.len() == 1 { "calculó" } else { "calcularon" }
+            ),
+            references: vec![profile.reference(Rule::LightingLoad)],
+        });
+        self
+    }
+
     /// Agrega las verificaciones fuera del alcance del programa.
     pub fn with_out_of_scope(mut self, profile: &Profile) -> Self {
         self.out_of_scope = out_of_scope(profile);
@@ -412,4 +431,13 @@ fn lowercase_first(text: &str) -> String {
 /// `1 tramo`, `3 tramos`.
 fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// `A`, `A y B`, `A, B y C`.
+fn join_names(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} y {last}", rest.join(", ")),
+    }
 }

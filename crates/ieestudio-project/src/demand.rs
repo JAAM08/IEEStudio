@@ -113,6 +113,9 @@ pub(crate) struct FeederDemand {
     pub continuous_va: f64,
     pub check: Check,
     pub steps: Vec<Step>,
+    /// La mínima por área de este tablero se verificó en el alimentador
+    /// general (decisión 0037).
+    pub deferred: bool,
 }
 
 fn refs(profile: &Profile, rules: &[Rule]) -> Vec<RuleReference> {
@@ -151,6 +154,14 @@ fn tiered(load: f64, tiers: &[&DemandTier]) -> (f64, String) {
     }
     (demanded, parts.join(" + "))
 }
+
+/// Nota del procedimiento de un subtablero sin área cuando el proyecto
+/// verifica la mínima de 220-12 en el alimentador general (decisión 0037).
+pub(crate) const AT_SOURCE_NOTE: &str = "Sin la mínima por área (220-12) en este tablero: por criterio del proyecto se verifica con el área total en el alimentador que sale de la fuente. Aquí se usa la carga capturada.";
+
+/// Lo mismo, en la verificación «Carga del alimentador».
+pub(crate) const AT_SOURCE_DETAIL: &str =
+    "la mínima de alumbrado por área (220-12) se verifica con el área total en el alimentador general";
 
 /// Datos que faltan o que impiden declarar conforme la carga del alimentador.
 struct Issues(Vec<String>);
@@ -216,12 +227,27 @@ fn minimums(
     m
 }
 
+/// Si la carga mínima por área (220-12 y 220-14(k)) entra en este
+/// alimentador (decisión 0037).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AreaMinimum {
+    /// Se aplica con las áreas del tablero; sin área queda «sin evaluar».
+    Apply,
+    /// El proyecto la verifica con el área total en el alimentador que sale
+    /// de la fuente: aquí se usa la carga capturada y se dice.
+    AtSource,
+    /// Solo para la corriente de la caída de tensión con la carga capturada:
+    /// sin mínimas por área y sin notas.
+    Installed,
+}
+
 /// Calcula la carga del alimentador de un tablero.
 pub(crate) fn feeder_demand(
     profile: &Profile,
     occupancy: Option<&str>,
     demand: Demand,
     groups: &Groups,
+    area_minimum: AreaMinimum,
 ) -> FeederDemand {
     let mut issues = Issues(Vec::new());
     let building = match occupancy {
@@ -243,13 +269,23 @@ pub(crate) fn feeder_demand(
             .0
             .push("falta el tipo de inmueble del proyecto".into());
     }
-    let needs_area = groups.lighting.va > 0.0 || (dwelling && general_va > 0.0);
+    let needs_area = area_minimum == AreaMinimum::Apply
+        && (groups.lighting.va > 0.0 || (dwelling && general_va > 0.0));
     if needs_area && groups.areas.is_empty() && building.is_some() {
         issues
             .0
             .push("falta el área que atiende el tablero, para la carga mínima de alumbrado".into());
     }
-    let min = minimums(profile, building, &groups.areas, &mut issues);
+    let areas: &[Area] = match area_minimum {
+        AreaMinimum::Apply => &groups.areas,
+        AreaMinimum::AtSource | AreaMinimum::Installed => &[],
+    };
+    let min = minimums(profile, building, areas, &mut issues);
+    // La mínima por área se verificó en el alimentador general: se dice en
+    // el procedimiento y en la verificación, para que no parezca omitida.
+    let deferred = area_minimum == AreaMinimum::AtSource
+        && building.is_some()
+        && (groups.lighting.va > 0.0 || (dwelling && general_va > 0.0));
     let apply_tables = demand == Demand::Article220 && building.is_some();
     let scale = match demand {
         Demand::Custom(f) => f,
@@ -326,6 +362,8 @@ pub(crate) fn feeder_demand(
         }
         if let Some(note) = minimum_note {
             notes.push((label.to_string(), note));
+        } else if deferred {
+            notes.push((label.to_string(), AT_SOURCE_NOTE.to_string()));
         }
         lines.push(DemandLine {
             label: label.into(),
@@ -531,8 +569,12 @@ pub(crate) fn feeder_demand(
         detail.push_str("; ");
         detail.push_str(issue);
     }
+    if deferred {
+        detail.push_str("; ");
+        detail.push_str(AT_SOURCE_DETAIL);
+    }
     let mut check_rules = vec![Rule::FeederLoad];
-    if min.lighting_va > 0.0 || needs_area {
+    if min.lighting_va > 0.0 || needs_area || deferred {
         check_rules.push(Rule::LightingLoad);
     }
     let check = Check {
@@ -585,6 +627,7 @@ pub(crate) fn feeder_demand(
         continuous_va,
         check,
         steps,
+        deferred,
     }
 }
 
@@ -679,7 +722,13 @@ mod tests {
         g.add(LoadKind::Lighting, false, 1800.0, true);
         g.add(LoadKind::Receptacles, false, 3300.0, false);
         g.areas.push(area(120.0));
-        let d = feeder_demand(profile(), Some("dwellings"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("dwellings"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.check.status, Status::Complies, "{}", d.check.detail);
         assert_eq!(d.lines.len(), 1);
         let expected = 3000.0 + 2100.0 * 0.35;
@@ -696,7 +745,13 @@ mod tests {
         g.add(LoadKind::Lighting, false, 4000.0, true);
         g.add(LoadKind::Receptacles, false, 14_000.0, false);
         g.areas.push(area(200.0));
-        let d = feeder_demand(profile(), Some("offices"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("offices"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         let lighting = &d.lines[0];
         assert_eq!(lighting.basis_va, 7800.0);
         assert_eq!(lighting.demanded_va, 7800.0);
@@ -715,13 +770,31 @@ mod tests {
         for _ in 0..3 {
             g.add(LoadKind::Appliance, false, 1000.0, false);
         }
-        let d = feeder_demand(profile(), Some("dwellings"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("dwellings"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines.last().unwrap().demanded_va, 3000.0);
         g.add(LoadKind::Appliance, false, 1000.0, false);
-        let d = feeder_demand(profile(), Some("dwellings"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("dwellings"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines.last().unwrap().demanded_va, 3000.0);
         // Las mismas cuatro en una tienda: 100 %.
-        let d = feeder_demand(profile(), Some("stores"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("stores"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines.last().unwrap().demanded_va, 4000.0);
     }
 
@@ -732,14 +805,26 @@ mod tests {
         for va in [10_000.0, 8_000.0, 1_000.0, 1_000.0, 1_000.0, 1_000.0] {
             g.add(LoadKind::KitchenEquipment, false, va, false);
         }
-        let d = feeder_demand(profile(), Some("restaurants"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("restaurants"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         // 22,000 × 65 % = 14,300 < 18,000
         assert_eq!(d.lines[0].demanded_va, 18_000.0);
         let mut g = Groups::default();
         for _ in 0..6 {
             g.add(LoadKind::KitchenEquipment, false, 5_000.0, false);
         }
-        let d = feeder_demand(profile(), Some("restaurants"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("restaurants"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines[0].demanded_va, 30_000.0 * 0.65);
     }
 
@@ -748,16 +833,28 @@ mod tests {
     fn missing_data_is_not_evaluated() {
         let mut g = Groups::default();
         g.add(LoadKind::Lighting, false, 1000.0, false);
-        let d = feeder_demand(profile(), None, Demand::Article220, &g);
+        let d = feeder_demand(profile(), None, Demand::Article220, &g, AreaMinimum::Apply);
         assert_eq!(d.check.status, Status::NotEvaluated);
         assert_eq!(d.demanded_va, 1000.0);
-        let d = feeder_demand(profile(), Some("stores"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("stores"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.check.status, Status::NotEvaluated);
         assert!(d.check.detail.contains("área"));
         // Solo motores: no hace falta el área.
         let mut g = Groups::default();
         g.add(LoadKind::Motor, true, 5000.0, false);
-        let d = feeder_demand(profile(), Some("stores"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("stores"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.check.status, Status::Complies);
     }
 
@@ -765,10 +862,22 @@ mod tests {
     fn custom_factors_below_one_are_not_evaluated() {
         let mut g = Groups::default();
         g.add(LoadKind::General, false, 10_000.0, false);
-        let d = feeder_demand(profile(), Some("stores"), Demand::Custom(0.8), &g);
+        let d = feeder_demand(
+            profile(),
+            Some("stores"),
+            Demand::Custom(0.8),
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.demanded_va, 8000.0);
         assert_eq!(d.check.status, Status::NotEvaluated);
-        let d = feeder_demand(profile(), Some("stores"), Demand::Full, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("stores"),
+            Demand::Full,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.demanded_va, 10_000.0);
         assert_eq!(d.check.status, Status::Complies);
     }
@@ -784,9 +893,21 @@ mod tests {
             occupancy: Some("halls_corridors".into()),
             m2: 50.0,
         });
-        let d = feeder_demand(profile(), Some("schools"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("schools"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines[0].basis_va, 33.0 * 100.0 + 6.0 * 50.0);
-        let d = feeder_demand(profile(), Some("dwellings"), Demand::Article220, &g);
+        let d = feeder_demand(
+            profile(),
+            Some("dwellings"),
+            Demand::Article220,
+            &g,
+            AreaMinimum::Apply,
+        );
         assert_eq!(d.lines[0].basis_va, 33.0 * 150.0);
     }
 }

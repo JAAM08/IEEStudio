@@ -6,7 +6,8 @@ use eframe::egui::{self, RichText};
 use egui_phosphor::regular as icon;
 use ieestudio_core::{CircuitKind, Size};
 use ieestudio_project::{
-    size_label, Area, CompressorLoad, Demand, LoadKind, MotorLoad, Overrides, RunResult, Status,
+    size_label, Area, CompressorLoad, Demand, LoadKind, MinimumLighting, MotorLoad, Overrides,
+    RunResult, Status,
 };
 use ieestudio_rules::{cite_all, Profile, Rule};
 
@@ -307,6 +308,7 @@ fn project_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette) -> bool {
     .on_hover_text(
         "Tabla 220-12. Decide la carga mínima de alumbrado por m² y los factores de demanda de los alimentadores (artículo 220).",
     );
+    changed |= minimum_lighting_combo(ui, p, &mut project.settings.minimum_lighting);
     if project.occupancy.is_none() {
         ui.label(
             muted(
@@ -332,6 +334,44 @@ fn project_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette) -> bool {
 
     section(ui, p, "Criterios de diseño");
     changed |= criteria_inputs(ui, p, &mut project.settings);
+    changed
+}
+
+/// Dónde se aplica la carga mínima de alumbrado por área de 220-12
+/// (decisión 0037). Devuelve `true` si cambió.
+pub(crate) fn minimum_lighting_combo(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    value: &mut MinimumLighting,
+) -> bool {
+    let mut changed = false;
+    property(ui, p, "Mínima 220-12", |ui| {
+        egui::ComboBox::from_id_salt("minima-alumbrado")
+            .selected_text(value.label())
+            .show_ui(ui, |ui| {
+                changed |= ui
+                    .selectable_value(
+                        value,
+                        MinimumLighting::EveryPanel,
+                        MinimumLighting::EveryPanel.label(),
+                    )
+                    .on_hover_text(
+                        "Con el área que atiende cada tablero. Un tablero con alumbrado y sin área queda sin evaluar.",
+                    )
+                    .changed();
+                changed |= ui
+                    .selectable_value(
+                        value,
+                        MinimumLighting::TotalAtSource,
+                        MinimumLighting::TotalAtSource.label(),
+                    )
+                    .on_hover_text(
+                        "Capturas el área total del inmueble en el tablero general. Los subtableros sin área se calculan con su carga capturada y la memoria lo anota.",
+                    )
+                    .changed();
+            });
+    })
+    .on_hover_text("Carga mínima de alumbrado por área (220-12).");
     changed
 }
 
@@ -472,6 +512,15 @@ pub(crate) fn criteria_inputs(
     changed |= ui.checkbox(&mut s.wet_location, "Lugar mojado").changed();
     changed |= ui
         .checkbox(
+            &mut s.drop_with_installed_load,
+            "Caída de alimentadores con la carga capturada",
+        )
+        .on_hover_text(
+            "La mínima por área de 220-12 sigue dimensionando conductor y protección; la caída de tensión se calcula con la carga que de verdad se conecta.",
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
             &mut s.include_iec_ratings,
             "Admitir interruptores de 16, 32 y 63 A",
         )
@@ -554,6 +603,14 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
     }
     let feeder_system = ieestudio_project::connection::feeder_system(&doc.project, i);
     let feeder_kinds = ieestudio_project::connection::feeder_kinds(&doc.project, i);
+    let has_children = {
+        let id = &doc.project.panels[i].id;
+        doc.project
+            .panels
+            .iter()
+            .any(|x| x.parent.as_deref() == Some(id.as_str()))
+    };
+    let mut distribute = false;
     let panel = &mut doc.project.panels[i];
     property(ui, p, "Nombre", |ui| {
         changed |= ui.text_edit_singleline(&mut panel.name).changed();
@@ -866,6 +923,18 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
         });
         changed = true;
     }
+    if has_children && !panel.areas.is_empty() {
+        distribute = ui
+            .button(format!("{} Repartir entre subtableros", icon::SCALES))
+            .on_hover_text(
+                "Propone el área de cada subtablero en proporción a su alumbrado capturado y la escribe aquí, editable. No es un dato de la norma: revísalo.",
+            )
+            .clicked();
+        let key = egui::Id::new(("reparto-area", i));
+        if let Some(message) = ui.ctx().data(|m| m.get_temp::<String>(key)) {
+            ui.label(muted(p, &message).size(crate::theme::FOOT));
+        }
+    }
     changed |= decisions(
         ui,
         p,
@@ -874,9 +943,44 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
         &settings,
         current_size.as_ref(),
     );
+    if distribute {
+        changed |= distribute_areas(ui, doc, i);
+    }
     if show_secondary {
         doc.selection = Selection::Secondary(i);
     }
+    changed
+}
+
+/// Reparte el área del tablero entre él y sus subtableros por su alumbrado
+/// (decisión 0037) y deja dicho cómo quedó. Devuelve `true` si cambió algo.
+fn distribute_areas(ui: &mut egui::Ui, doc: &mut Doc, i: usize) -> bool {
+    let key = egui::Id::new(("reparto-area", i));
+    let (message, changed) = match ieestudio_project::areas::distribute(&doc.project, i) {
+        Ok(d) => {
+            let parts: Vec<String> = d
+                .areas
+                .iter()
+                .filter(|(_, areas)| !areas.is_empty())
+                .map(|(k, areas)| {
+                    let m2: f64 = areas.iter().map(|a| a.m2).sum();
+                    format!("{} {m2:.1} m²", doc.project.panels[*k].id)
+                })
+                .collect();
+            for (k, areas) in d.areas {
+                doc.project.panels[k].areas = areas;
+            }
+            (
+                format!(
+                    "Área repartida por alumbrado: {}. Revísala en cada subtablero.",
+                    parts.join(", ")
+                ),
+                true,
+            )
+        }
+        Err(e) => (format!("No se repartió: {e}."), false),
+    };
+    ui.ctx().data_mut(|m| m.insert_temp(key, message));
     changed
 }
 

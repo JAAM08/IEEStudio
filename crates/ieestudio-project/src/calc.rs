@@ -13,8 +13,8 @@ use ieestudio_electrical::sizing::{
 use ieestudio_electrical::voltage_drop::{voltage_drop, VoltageDropInput};
 use serde::Serialize;
 
-use crate::demand::{feeder_demand, outlet_check, DemandLine, Groups};
-use crate::model::{Overrides, Panel, Phase, Project, Settings};
+use crate::demand::{feeder_demand, outlet_check, AreaMinimum, DemandLine, Groups};
+use crate::model::{MinimumLighting, Overrides, Panel, Phase, Project, Settings};
 use crate::motors::{motor_circuit, MotorCircuit};
 use crate::procedure::{
     conductor_steps, conduit_step, cumulative_step, current_step, drop_steps, ConductorData, Step,
@@ -336,6 +336,23 @@ struct RunSpec<'a> {
     drop_rule: Rule,
     upstream_drop_percent: f64,
     given: Option<Given>,
+    /// Caída de tensión con otra corriente que la de dimensionamiento
+    /// (decisión 0037): la de la carga capturada, sin la mínima de 220-12.
+    /// `None` usa la corriente nominal del tramo.
+    drop_current: Option<DropCurrent>,
+}
+
+/// Corriente para la caída de tensión de un alimentador cuando la carga
+/// mínima de 220-12 rebasa la capturada (decisión 0037).
+#[derive(Debug, Clone, Copy)]
+struct DropCurrent {
+    /// Fracción de la corriente nominal: carga calculada sin la mínima por
+    /// área entre la carga calculada con ella.
+    ratio: f64,
+    /// Carga calculada sin la mínima, en VA, para el procedimiento.
+    installed_va: f64,
+    /// Carga calculada con la mínima, en VA.
+    demanded_va: f64,
 }
 
 pub(crate) fn poles(kind: CircuitKind) -> u32 {
@@ -649,10 +666,11 @@ fn size_run_n(
         }
         + ov.other_current_carrying_conductors;
 
+    let drop_current_a = nominal_a * spec.drop_current.map_or(1.0, |d| d.ratio);
     let drop_input = VoltageDropInput {
         kind: spec.kind,
         system: *system,
-        current_a: nominal_a,
+        current_a: drop_current_a,
         length_m: spec.length_m,
         power_factor: spec.power_factor,
         size: Size::new("14"),
@@ -917,13 +935,33 @@ fn size_run_n(
         }
     };
 
-    steps.extend(drop_steps(
+    let mut drop_procedure = drop_steps(
         profile,
         &final_drop_input,
         &drop,
         spec.drop_limit_percent,
         Some(spec.drop_rule),
-    ));
+    );
+    if let Some(d) = spec.drop_current {
+        if let Some(step) = drop_procedure
+            .iter_mut()
+            .find(|s| s.title == "Caída de tensión")
+        {
+            let note = format!(
+                "I = {:.2} A · {} VA / {} VA = {:.2} A: corriente de la carga capturada, sin lo que agrega la mínima por área de 220-12. La mínima sí dimensiona el conductor y la protección (criterio del proyecto).",
+                nominal_a,
+                crate::procedure::plain(d.installed_va.round()),
+                crate::procedure::plain(d.demanded_va.round()),
+                drop_current_a
+            );
+            step.note = Some(match step.note.take() {
+                Some(previous) => format!("{previous} {note}"),
+                None => note,
+            });
+            step.references.push(profile.reference(Rule::LightingLoad));
+        }
+    }
+    steps.extend(drop_procedure);
     steps.push(cumulative_step(
         profile,
         spec.upstream_drop_percent,
@@ -1131,6 +1169,9 @@ struct Context<'a> {
     /// Sistema de las barras de cada tablero: el de la fuente o el del
     /// secundario del transformador más cercano aguas arriba.
     systems: Vec<System>,
+    /// Subtableros sin área cuya mínima de 220-12 se verificó en el
+    /// alimentador general (decisión 0037).
+    deferred_minimum: Vec<String>,
 }
 
 /// Sistema de las barras de cada tablero, deducido por el modelo de
@@ -1296,12 +1337,59 @@ impl<'a> Context<'a> {
         } else {
             1.0
         };
+        // Carga mínima de alumbrado por área (decisión 0037). Con el área
+        // total en el general, el alimentador que sale de la fuente la aplica
+        // con todas las áreas de su rama, como siempre, y un subtablero sin
+        // área usa su carga capturada.
+        let at_source = settings.minimum_lighting == MinimumLighting::TotalAtSource;
+        let groups = &load.groups;
+        let area_minimum = if !at_source || panel.parent.is_none() {
+            AreaMinimum::Apply
+        } else if groups.areas.is_empty() {
+            AreaMinimum::AtSource
+        } else {
+            AreaMinimum::Apply
+        };
         let demand = feeder_demand(
             self.profile,
             project.occupancy.as_deref(),
             panel.feeder.demand,
-            &load.groups,
+            groups,
+            area_minimum,
         );
+        if demand.deferred {
+            self.deferred_minimum.push(panel.name.clone());
+        }
+        if at_source
+            && panel.parent.is_none()
+            && !panel.areas.is_empty()
+            && groups.areas.len() > panel.areas.len()
+        {
+            self.warnings.push(format!(
+                "{}: tiene área propia y sus subtableros también; con el área total en el general se suman las dos. Revisa que ninguna se cuente dos veces",
+                panel.name
+            ));
+        }
+        // Caída de tensión con la carga capturada (decisión 0037): solo
+        // cambia si la mínima por área agregó carga.
+        let drop_current = if settings.drop_with_installed_load {
+            let installed = feeder_demand(
+                self.profile,
+                project.occupancy.as_deref(),
+                panel.feeder.demand,
+                groups,
+                AreaMinimum::Installed,
+            );
+            (demand.demanded_va > 0.0 && installed.demanded_va + 1e-9 < demand.demanded_va).then(
+                || DropCurrent {
+                    ratio: installed.demanded_va / demand.demanded_va,
+                    installed_va: installed.demanded_va,
+                    demanded_va: demand.demanded_va,
+                },
+            )
+        } else {
+            None
+        };
         // La corriente sale de la potencia aparente calculada; los watts se
         // obtienen con el factor de potencia de la carga conectada.
         let demanded_w = demand.demanded_va * power_factor;
@@ -1396,6 +1484,7 @@ impl<'a> Context<'a> {
                             drop_rule: Rule::FeederDrop,
                             upstream_drop_percent,
                             given,
+                            drop_current,
                         },
                     )
                 });
@@ -1516,6 +1605,7 @@ impl<'a> Context<'a> {
                                 // Sistema derivado: la caída se cuenta desde el secundario.
                                 upstream_drop_percent: 0.0,
                                 given: Some(given_s),
+                                drop_current: None,
                             },
                         )
                     })
@@ -1628,6 +1718,7 @@ impl<'a> Context<'a> {
                                 drop_rule: Rule::BranchDrop,
                                 upstream_drop_percent: panel_drop_percent,
                                 given,
+                                drop_current: None,
                             },
                         )
                     });
@@ -1839,6 +1930,7 @@ pub fn calculate(project: &Project) -> Result<ProjectResult, String> {
         results: vec![None; count],
         warnings: system_warnings(profile, project),
         systems,
+        deferred_minimum: Vec::new(),
     };
     for &root in &roots {
         ctx.aggregate(root);
@@ -1910,6 +2002,9 @@ pub fn calculate(project: &Project) -> Result<ProjectResult, String> {
         None if !project.settings.fault_study => verdict.with_fault_study_off(profile),
         None => verdict.with_out_of_scope(profile),
     };
+    // La mínima de 220-12 de los subtableros sin área se verificó en el
+    // general: queda anotado, igual que lo que está fuera de alcance.
+    let verdict = verdict.with_minimum_at_source(profile, &ctx.deferred_minimum);
     Ok(ProjectResult {
         project: project.name.clone(),
         profile: profile.title.to_string(),

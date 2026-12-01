@@ -105,10 +105,54 @@ pub struct Settings {
     /// omisión; solo se escribe apagado.
     #[serde(skip_serializing_if = "is_yes")]
     pub fault_study: bool,
+    /// Dónde se aplica la carga mínima de alumbrado por área (220-12),
+    /// decisión 0037. Por omisión en cada tablero; solo se escribe si cambia.
+    #[serde(skip_serializing_if = "MinimumLighting::is_every_panel")]
+    pub minimum_lighting: MinimumLighting,
+    /// Calcular la caída de tensión de los alimentadores con la carga
+    /// capturada, sin lo que agrega la mínima de 220-12 (decisión 0037). La
+    /// mínima sigue dimensionando el conductor y la protección. Apagado por
+    /// omisión; solo se escribe encendido.
+    #[serde(skip_serializing_if = "is_no")]
+    pub drop_with_installed_load: bool,
 }
 
 fn is_yes(value: &bool) -> bool {
     *value
+}
+
+fn is_no(value: &bool) -> bool {
+    !*value
+}
+
+/// Dónde se aplica la carga mínima de alumbrado por área (220-12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MinimumLighting {
+    /// En cada tablero, con el área que atiende. Un tablero con alumbrado y
+    /// sin área queda «sin evaluar».
+    #[default]
+    EveryPanel,
+    /// Con el área total en los alimentadores que salen de la fuente. Un
+    /// subtablero sin área se calcula con su carga capturada y la memoria lo
+    /// dice; uno con área la sigue usando.
+    TotalAtSource,
+}
+
+impl MinimumLighting {
+    pub const ALL: [MinimumLighting; 2] =
+        [MinimumLighting::EveryPanel, MinimumLighting::TotalAtSource];
+
+    fn is_every_panel(&self) -> bool {
+        *self == MinimumLighting::EveryPanel
+    }
+
+    /// Nombre para mostrar.
+    pub fn label(self) -> &'static str {
+        match self {
+            MinimumLighting::EveryPanel => "En cada tablero",
+            MinimumLighting::TotalAtSource => "Con el área total en el general",
+        }
+    }
 }
 
 impl Default for Settings {
@@ -128,6 +172,8 @@ impl Default for Settings {
             imbalance_warning_percent: 5.0,
             largest_single_size: Size::new("500"),
             fault_study: true,
+            minimum_lighting: MinimumLighting::EveryPanel,
+            drop_with_installed_load: false,
         }
     }
 }
