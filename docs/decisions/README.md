@@ -42,6 +42,7 @@ nueva que la sustituye y se marca la anterior como «Sustituida por».
 | 0034 | [Un solo marco adaptativo para escritorio, tableta y teléfono](0034-marco-unico-adaptativo.md) | Aceptada; implementada en el rediseño 2026 (R1 a R7) |
 | 0035 | [Tubería compartida con conductores de otros circuitos](0035-tuberia-compartida.md) | Aceptada; implementada en la fase 0.1 |
 | 0036 | [Rediseño de ieestudio.com: sitio estático, escena 3D propia y solo imágenes reales](0036-sitio-web-rediseno.md) | Aceptada; implementada en el PR #33 |
+| 0037 | [Carga mínima de alumbrado con el área total y caída con la carga capturada](0037-minima-de-alumbrado-y-caida-con-carga-capturada.md) | Propuesta |
 
 El estado del proyecto y lo pendiente están en `../roadmap.md`. Las auditorías del
 PR #11 están en `../auditoria-modelo-y-falla.md` (Opus) y

@@ -11,8 +11,8 @@ use ieestudio_diagrams::plan;
 use ieestudio_project::quick::{QuickInput, QuickResult};
 use ieestudio_project::verdict::Verdict;
 use ieestudio_project::{
-    insulation_name, material_name, size_label, PanelResult, Project, ProjectInfo, ProjectResult,
-    RunResult, Status, Step,
+    insulation_name, material_name, size_label, MinimumLighting, PanelResult, Project, ProjectInfo,
+    ProjectResult, RunResult, Status, Step,
 };
 use ieestudio_rules::{cite_all, Profile, Rule};
 use typst_as_lib::TypstEngine;
@@ -470,6 +470,27 @@ pub fn project_source(project: &Project, result: &ProjectResult) -> String {
                     s.feeder_drop_limit_percent,
                     s.total_drop_limit_percent
                 ),
+            ),
+            (
+                "Carga mínima de alumbrado",
+                match s.minimum_lighting {
+                    MinimumLighting::EveryPanel => format!(
+                        "Por área en cada tablero ({})",
+                        profile.clause(Rule::LightingLoad)
+                    ),
+                    MinimumLighting::TotalAtSource => format!(
+                        "Con el área total en el alimentador general ({}); los subtableros sin área se calculan con su carga capturada",
+                        profile.clause(Rule::LightingLoad)
+                    ),
+                },
+            ),
+            (
+                "Corriente para la caída de tensión",
+                if s.drop_with_installed_load {
+                    "La de la carga capturada con sus factores de demanda, sin lo que agrega la mínima por área; la mínima dimensiona conductor y protección".to_string()
+                } else {
+                    "La de la carga calculada del tramo, con la mínima por área si la hay".to_string()
+                },
             ),
             (
                 "Resistencia para la caída de tensión",

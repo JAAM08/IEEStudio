@@ -3,6 +3,7 @@
 //! Una instalación se captura una sola vez en [`Project`]; de ese modelo
 //! [`calculate`] deriva cada circuito, cada alimentador y el cuadro de cargas.
 
+pub mod areas;
 pub mod balance;
 mod calc;
 pub mod connection;
@@ -26,8 +27,8 @@ pub use calc::{
 pub use demand::DemandLine;
 pub use model::{
     Area, Board, BreakerData, Circuit, CompressorLoad, Connection, Demand, FaultLocation, Feeder,
-    Load, LoadKind, MotorLoad, Mounting, Overrides, Panel, Phase, Project, ProjectInfo, Settings,
-    Source, SourceFault, Substation, Transformer, FORMAT_VERSION,
+    Load, LoadKind, MinimumLighting, MotorLoad, Mounting, Overrides, Panel, Phase, Project,
+    ProjectInfo, Settings, Source, SourceFault, Substation, Transformer, FORMAT_VERSION,
 };
 pub use motors::hp_label;
 pub use procedure::{insulation_name, material_name, size_label, Step};

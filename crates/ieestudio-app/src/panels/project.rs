@@ -527,6 +527,8 @@ fn occupancy_block(ui: &mut egui::Ui, p: &Palette, doc: &mut Doc) -> bool {
                 }
                 changed = true;
             }
+            changed |=
+                properties::minimum_lighting_combo(ui, p, &mut project.settings.minimum_lighting);
             if project.occupancy.is_none() {
                 ui.label(
                     RichText::new(format!(
