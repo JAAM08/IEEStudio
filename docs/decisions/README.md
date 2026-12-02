@@ -45,6 +45,10 @@ nueva que la sustituye y se marca la anterior como «Sustituida por».
 | 0037 | [Carga mínima de alumbrado con el área total y caída con la carga capturada](0037-minima-de-alumbrado-y-caida-con-carga-capturada.md) | Aceptada; implementada en el PR #35 |
 | 0038 | [Corriente de la fase más cargada y datos inválidos de carga y área](0038-fase-mas-cargada-y-datos-invalidos.md) | Propuesta |
 | 0039 | [Terminales marcadas para 75 °C](0039-terminales-de-75c.md) | Propuesta |
+| 0040 | [Barras, base de 250-122(b), secundarios y neutro en 1F-3H](0040-etapa-calculo-beta.md) | Propuesta |
+| 0041 | [Memoria más profesional: portada, índice, membrete e imágenes](0041-memoria-profesional.md) | Propuesta |
+| 0042 | [Cuadro de cargas con catálogo por tablero](0042-cuadro-de-cargas-con-catalogo.md) | Propuesta |
+| 0043 | [Unifilar en hoja de papel, textos sin cortar y DXF R2010 con bloques](0043-unifilar-hoja-y-bloques.md) | Propuesta |
 
 El estado del proyecto y lo pendiente están en `../roadmap.md`. Las auditorías del
 PR #11 están en `../auditoria-modelo-y-falla.md` (Opus) y

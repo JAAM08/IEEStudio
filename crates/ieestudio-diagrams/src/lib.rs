@@ -23,8 +23,10 @@ use ieestudio_project::fault::{FaultOrigin, IssueKind};
 use ieestudio_project::positions::panel_positions;
 use ieestudio_project::{
     insulation_name, size_label, BreakerData, LoadKind, Overrides, PanelResult, Project,
-    ProjectResult, RunResult, Status,
+    ProjectResult, RunResult, SheetSize, Status,
 };
+
+mod dxf;
 
 /// Ancho de la columna de cada circuito.
 const COLUMN: f64 = 138.0;
@@ -99,6 +101,35 @@ pub struct Diagram {
     /// Zonas que corresponden a un tablero o a un circuito, para
     /// seleccionarlos desde el diagrama.
     pub hotspots: Vec<Hotspot>,
+    /// Símbolos que en el DXF van como bloques con atributos (decisión 0043).
+    pub blocks: Vec<BlockRef>,
+    /// Hoja de papel del plano, si se eligió una: el diagrama ya está
+    /// ajustado a ella y sus unidades son milímetros.
+    pub paper: Option<SheetSize>,
+    /// Avisos del plano: un texto que queda demasiado chico en la hoja.
+    pub warnings: Vec<String>,
+}
+
+/// Un símbolo del diagrama: sus elementos son `elements[range]` y en el DXF
+/// van como un bloque insertado en `origin` con sus atributos.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlockRef {
+    pub name: &'static str,
+    pub origin: (f64, f64),
+    pub range: std::ops::Range<usize>,
+    pub attributes: Vec<(&'static str, String)>,
+}
+
+/// Atributos de cada bloque, en orden: el DXF los define aunque un símbolo
+/// (el de la simbología) no los llene.
+pub fn block_tags(name: &str) -> &'static [&'static str] {
+    match name {
+        "IEE-ITM" => &["ID", "ITM", "CALIBRE"],
+        "IEE-TABLERO" => &["ID", "NOMBRE", "CARGA"],
+        "IEE-TRANSFORMADOR" => &["KVA"],
+        "IEE-MEDIDOR" | "IEE-ITM-SIMBOLO" => &[],
+        _ => &["ID", "DESCRIPCION", "POTENCIA"],
+    }
 }
 
 /// Zona rectangular del diagrama que representa un elemento del proyecto.
@@ -239,9 +270,44 @@ struct Painter {
     mode: Mode,
     /// Símbolos usados, en el orden en que aparecen, para la simbología.
     used: Vec<Symbol>,
+    blocks: Vec<BlockRef>,
+    /// Hay un bloque abierto: lo que se dibuje es parte de él.
+    open_block: bool,
 }
 
 impl Painter {
+    /// Empieza un bloque si no hay otro abierto (un símbolo dentro de otro
+    /// es parte del de afuera).
+    fn begin_block(&mut self) -> Option<usize> {
+        if self.open_block {
+            None
+        } else {
+            self.open_block = true;
+            Some(self.elements.len())
+        }
+    }
+
+    fn end_block(&mut self, start: Option<usize>, name: &'static str, origin: (f64, f64)) {
+        if let Some(start) = start {
+            self.open_block = false;
+            self.blocks.push(BlockRef {
+                name,
+                origin,
+                range: start..self.elements.len(),
+                attributes: Vec::new(),
+            });
+        }
+    }
+
+    /// Atributos del último bloque dibujado desde `count` bloques.
+    fn attach(&mut self, count: usize, attributes: Vec<(&'static str, String)>) {
+        if self.blocks.len() > count {
+            if let Some(block) = self.blocks.last_mut() {
+                block.attributes = attributes;
+            }
+        }
+    }
+
     fn ink(&self, ink: Ink) -> Ink {
         match (self.mode, ink) {
             (Mode::Plan, Ink::Complies | Ink::Fails | Ink::NotEvaluated) => Ink::Text,
@@ -349,6 +415,12 @@ impl Painter {
     /// Interruptor termomagnético entre `top` y `top + 18`: dos contactos y
     /// el arco que los une.
     fn breaker(&mut self, x: f64, top: f64) {
+        let start = self.begin_block();
+        self.draw_breaker(x, top);
+        self.end_block(start, "IEE-ITM", (x, top + 9.0));
+    }
+
+    fn draw_breaker(&mut self, x: f64, top: f64) {
         self.uses(Symbol::Breaker);
         let bottom = top + 18.0;
         let radius = 9.0;
@@ -367,6 +439,25 @@ impl Painter {
     /// Símbolo de una carga o de un tablero con su centro en `c`; ocupa unos
     /// 24 puntos de alto.
     fn symbol(&mut self, symbol: Symbol, c: (f64, f64)) {
+        let start = self.begin_block();
+        self.draw_symbol(symbol, c);
+        let name = match symbol {
+            Symbol::Breaker => "IEE-ITM-SIMBOLO",
+            Symbol::Meter => "IEE-MEDIDOR",
+            Symbol::Transformer => "IEE-TRANSFORMADOR",
+            Symbol::Panel => "IEE-TABLERO",
+            Symbol::Load(LoadKind::Lighting) => "IEE-ALUMBRADO",
+            Symbol::Load(LoadKind::Receptacles) => "IEE-CONTACTO",
+            Symbol::Load(LoadKind::Motor) => "IEE-MOTOR",
+            Symbol::Load(LoadKind::AirConditioning) => "IEE-AIRE",
+            Symbol::Load(LoadKind::Appliance) => "IEE-APARATO",
+            Symbol::Load(LoadKind::KitchenEquipment) => "IEE-COCINA",
+            Symbol::Load(LoadKind::General) => "IEE-CARGA",
+        };
+        self.end_block(start, name, c);
+    }
+
+    fn draw_symbol(&mut self, symbol: Symbol, c: (f64, f64)) {
         self.uses(symbol);
         let (x, y) = c;
         let letters = |p: &mut Painter, text: &str, size: f64| {
@@ -493,6 +584,23 @@ impl Painter {
             _ => 11.0,
         }
     }
+}
+
+/// Atributos del bloque de un interruptor: el tramo, su interruptor y su
+/// calibre.
+fn run_attributes(id: String, item: Option<&RunResult>) -> Vec<(&'static str, String)> {
+    let (breaker, size) = item.and_then(|i| i.run.as_ref()).map_or_else(
+        || ("—".to_string(), "—".to_string()),
+        |run| {
+            let size = if run.conductors_per_phase > 1 {
+                format!("{}×{}", run.conductors_per_phase, size_label(&run.size))
+            } else {
+                size_label(&run.size)
+            };
+            (format!("{}P-{:.0} A", run.poles, run.breaker_a), size)
+        },
+    );
+    vec![("ID", id), ("ITM", breaker), ("CALIBRE", size)]
 }
 
 /// Lo que cuelga de una columna de un tablero.
@@ -849,7 +957,12 @@ impl Layout<'_> {
         // Alimentador: interruptor y conductores.
         if !fed {
             pt.line((feed_x, y), (feed_x, y + 18.0), 1.3);
+            let k = pt.blocks.len();
             pt.breaker(feed_x, y + 18.0);
+            pt.attach(
+                k,
+                run_attributes(format!("ALIM. {}", p.id), Some(&result.feeder)),
+            );
             for (k, text) in breaker_lines(&result.feeder, &p.feeder.overrides.breaker, None)
                 .into_iter()
                 .enumerate()
@@ -876,7 +989,9 @@ impl Layout<'_> {
         if let Some(t) = &p.transformer {
             let tc = y + 22.0;
             pt.line((feed_x, y), (feed_x, tc - 15.0), 1.3);
+            let k = pt.blocks.len();
             pt.symbol(Symbol::Transformer, (feed_x, tc));
+            pt.attach(k, vec![("KVA", known(t.kva, "kVA", "SIN DATO"))]);
             let primary = upstream_system(project, panel);
             pt.lines(
                 (feed_x + 18.0, tc - 8.0),
@@ -915,7 +1030,9 @@ impl Layout<'_> {
                 pt.line((feed_x, y), (feed_x, y + 14.0), 1.3);
                 y += 14.0;
                 if t.secondary_protection {
+                    let k = pt.blocks.len();
                     pt.breaker(feed_x, y);
+                    pt.attach(k, run_attributes(format!("SEC. {}", p.id), Some(secondary)));
                     let lines = breaker_lines(
                         secondary,
                         &t.secondary_overrides.breaker,
@@ -1070,7 +1187,18 @@ impl Layout<'_> {
             for (j, slot) in row.iter().enumerate() {
                 let x = x0 + PAD + (j as f64 + 0.5) * COLUMN;
                 pt.line((x, bus_y), (x, bus_y + 14.0), 1.3);
+                let k = pt.blocks.len();
                 pt.breaker(x, bus_y + 14.0);
+                let attributes = match slot {
+                    Slot::Circuit(c) => {
+                        run_attributes(p.circuits[*c].id.clone(), result.circuits.get(*c))
+                    }
+                    Slot::Subpanel(child) => run_attributes(
+                        format!("ALIM. {}", project.panels[*child].id),
+                        self.panel_result(*child).map(|r| &r.feeder),
+                    ),
+                };
+                pt.attach(k, attributes);
                 // Posición en el tablero, en un recuadro junto al interruptor.
                 if let Some(position) = position_of(slot) {
                     let w = 8.0 + 4.6 * position.chars().count() as f64;
@@ -1116,7 +1244,7 @@ impl Layout<'_> {
                             Symbol::Load(circuit.load.kind),
                             vec![
                                 circuit.id.clone(),
-                                shorten(&name, 24),
+                                name,
                                 format!(
                                     "{} · {}",
                                     item.load_w.map_or_else(
@@ -1144,7 +1272,7 @@ impl Layout<'_> {
                             Symbol::Panel,
                             vec![
                                 cp.id.clone(),
-                                shorten(&cp.name.to_uppercase(), 24),
+                                cp.name.to_uppercase(),
                                 format!(
                                     "{} · {}",
                                     match cr.load_unknown {
@@ -1165,7 +1293,39 @@ impl Layout<'_> {
                 let sy = enclosure_bottom + 16.0 + (block_lines as f64 - 1.0) * LINE + 26.0;
                 let half = Painter::symbol_half(symbol);
                 pt.line((x, bus_y + 32.0), (x, sy - half), 1.3);
+                let k = pt.blocks.len();
                 pt.symbol(symbol, (x, sy));
+                let attributes = match slot {
+                    Slot::Circuit(c) => {
+                        let circuit = &p.circuits[*c];
+                        vec![
+                            ("ID", circuit.id.clone()),
+                            ("DESCRIPCION", circuit.name.clone()),
+                            (
+                                "POTENCIA",
+                                result
+                                    .circuits
+                                    .get(*c)
+                                    .and_then(|r| r.load_w)
+                                    .map_or("—".to_string(), |w| format!("{w:.0} W")),
+                            ),
+                        ]
+                    }
+                    Slot::Subpanel(child) => {
+                        let cp = &project.panels[*child];
+                        vec![
+                            ("ID", cp.id.clone()),
+                            ("NOMBRE", cp.name.clone()),
+                            (
+                                "CARGA",
+                                self.panel_result(*child).map_or("—".to_string(), |r| {
+                                    format!("{:.0} W", r.demanded_w)
+                                }),
+                            ),
+                        ]
+                    }
+                };
+                pt.attach(k, attributes);
                 // Los datos de un subtablero van a la derecha de su símbolo:
                 // la línea sigue hacia abajo hasta su dibujo.
                 let subpanel = matches!(slot, Slot::Subpanel(_));
@@ -1174,11 +1334,18 @@ impl Layout<'_> {
                 } else {
                     (x, sy + 26.0, Anchor::Middle)
                 };
+                // El nombre en dos renglones si no cabe en uno (decisión 0043).
+                let mut labels = labels;
+                let name_lines = two_lines(&labels.remove(1), 24);
+                let names = name_lines.len();
+                for (j, line) in name_lines.into_iter().enumerate() {
+                    labels.insert(1 + j, line);
+                }
                 for (k, text) in labels.into_iter().enumerate() {
                     let (font, ink) = match k {
                         0 => (Font::Bold, ink),
-                        1 if subpanel => (Font::Regular, Ink::Accent),
-                        1 => (Font::Regular, Ink::Text),
+                        k if k <= names && subpanel => (Font::Regular, Ink::Accent),
+                        k if k <= names => (Font::Regular, Ink::Text),
                         _ => (Font::Regular, Ink::Muted),
                     };
                     pt.text((lx, ly), text, font, ink, anchor);
@@ -1241,6 +1408,8 @@ pub fn single_line_with(project: &Project, result: &ProjectResult, options: Opti
         bottom: 0.0,
         mode: options.mode,
         used: Vec::new(),
+        blocks: Vec::new(),
+        open_block: false,
     };
     let layout = Layout { project, result };
     let roots: Vec<usize> = (0..project.panels.len())
@@ -1349,7 +1518,9 @@ pub fn single_line_with(project: &Project, result: &ProjectResult, options: Opti
     if let Some(sub) = &source.substation {
         let tc = y + 26.0;
         pt.line((first_feed, y), (first_feed, tc - 15.0), 1.3);
+        let k = pt.blocks.len();
         pt.symbol(Symbol::Transformer, (first_feed, tc));
+        pt.attach(k, vec![("KVA", known(sub.kva, "kVA", "SIN DATO"))]);
         let mut lines = vec![
             (
                 format!(
@@ -1592,6 +1763,9 @@ pub fn single_line_with(project: &Project, result: &ProjectResult, options: Opti
             height: content_bottom + MARGIN,
             elements: pt.elements,
             hotspots: pt.hotspots,
+            blocks: pt.blocks,
+            paper: None,
+            warnings: Vec::new(),
         };
     }
     sheet(pt, project, content_right, content_bottom, &notes)
@@ -1702,8 +1876,25 @@ fn sheet(
             parts.join(" · ")
         }),
     ];
-    let cell = 20.0;
-    let block_height = 30.0 + cells.len() as f64 * cell;
+    let paper = info.plan_sheet;
+    let mut cells = cells.to_vec();
+    cells.push(("ESCALA", "SIN ESCALA".to_string()));
+    if let Some(sheet) = paper {
+        cells.push(("HOJA", sheet.label().to_string()));
+    }
+    // Cada valor en los renglones que necesite: nada se corta (decisión 0043).
+    let values: Vec<Vec<String>> = cells
+        .iter()
+        .map(|(_, value)| {
+            if value.trim().is_empty() {
+                vec!["—".to_string()]
+            } else {
+                wrap(value.trim(), 34)
+            }
+        })
+        .collect();
+    let cell_height = |n: usize| 20.0 + (n.max(1) - 1) as f64 * LINE;
+    let block_height = 30.0 + values.iter().map(|v| cell_height(v.len())).sum::<f64>();
     let sheet_bottom = (content_bottom + 10.0).max(notes_bottom + block_height);
     let by = sheet_bottom - block_height;
     pt.rect((sx, by), (SIDE, block_height), false);
@@ -1721,8 +1912,8 @@ fn sheet(
         (sx + 120.0, by + block_height),
         0.5,
     );
-    for (k, (label, value)) in cells.iter().enumerate() {
-        let cy = by + 30.0 + k as f64 * cell;
+    let mut cy = by + 30.0;
+    for (k, ((label, _), lines)) in cells.iter().zip(&values).enumerate() {
         if k > 0 {
             pt.line((sx, cy), (sx + SIDE, cy), 0.5);
         }
@@ -1734,30 +1925,161 @@ fn sheet(
             Ink::Muted,
             Anchor::Start,
         );
-        let value = if value.trim().is_empty() {
-            "—".to_string()
-        } else {
-            shorten(value, 36)
-        };
-        pt.text(
-            (sx + 128.0, cy + 14.0),
-            value,
-            Font::Regular,
-            Ink::Text,
-            Anchor::Start,
-        );
+        for (j, line) in lines.iter().enumerate() {
+            pt.text(
+                (sx + 128.0, cy + 14.0 + j as f64 * LINE),
+                line.clone(),
+                Font::Regular,
+                Ink::Text,
+                Anchor::Start,
+            );
+        }
+        cy += cell_height(lines.len());
     }
 
-    // Marco de la hoja.
     let width = sx + SIDE + MARGIN;
     let height = sheet_bottom + MARGIN;
-    pt.rect((8.0, 8.0), (width - 16.0, height - 16.0), false);
-    Diagram {
-        width,
-        height,
-        elements: pt.elements,
-        hotspots: pt.hotspots,
+    match paper {
+        // En una hoja de papel el marco va a 10 mm de su borde, después de
+        // ajustar el dibujo.
+        Some(sheet) => fit_to_paper(pt, width, height, sheet),
+        None => {
+            pt.rect((8.0, 8.0), (width - 16.0, height - 16.0), false);
+            Diagram {
+                width,
+                height,
+                elements: pt.elements,
+                hotspots: pt.hotspots,
+                blocks: pt.blocks,
+                paper: None,
+                warnings: Vec::new(),
+            }
+        }
     }
+}
+
+/// Margen del marco en la hoja de papel, en milímetros.
+const PAPER_MARGIN: f64 = 10.0;
+/// Altura de mayúsculas mínima que se lee impresa, en milímetros.
+const MIN_CAP_HEIGHT: f64 = 1.5;
+
+/// Ajusta la hoja dibujada a una hoja de papel: todo se escala por igual y
+/// se centra dentro del marco. Las unidades quedan en milímetros.
+fn fit_to_paper(pt: Painter, width: f64, height: f64, sheet: SheetSize) -> Diagram {
+    let (pw, ph) = sheet.size_mm();
+    let inner = (pw - 2.0 * PAPER_MARGIN - 4.0, ph - 2.0 * PAPER_MARGIN - 4.0);
+    let scale = (inner.0 / width).min(inner.1 / height);
+    let offset = ((pw - width * scale) / 2.0, (ph - height * scale) / 2.0);
+    let at = |p: (f64, f64)| (offset.0 + p.0 * scale, offset.1 + p.1 * scale);
+    let mut smallest = f64::INFINITY;
+    let mut elements: Vec<Element> = pt
+        .elements
+        .into_iter()
+        .map(|e| match e {
+            Element::Path {
+                points,
+                width,
+                ink,
+                dashed,
+            } => Element::Path {
+                points: points.into_iter().map(at).collect(),
+                width: width * scale,
+                ink,
+                dashed,
+            },
+            Element::Rect {
+                min,
+                size,
+                ink,
+                dashed,
+            } => Element::Rect {
+                min: at(min),
+                size: (size.0 * scale, size.1 * scale),
+                ink,
+                dashed,
+            },
+            Element::Text {
+                pos,
+                text,
+                size,
+                font,
+                ink,
+                anchor,
+            } => {
+                smallest = smallest.min(size * scale);
+                Element::Text {
+                    pos: at(pos),
+                    text,
+                    size: size * scale,
+                    font,
+                    ink,
+                    anchor,
+                }
+            }
+        })
+        .collect();
+    elements.push(Element::Rect {
+        min: (PAPER_MARGIN, PAPER_MARGIN),
+        size: (pw - 2.0 * PAPER_MARGIN, ph - 2.0 * PAPER_MARGIN),
+        ink: Ink::Text,
+        dashed: false,
+    });
+    let hotspots = pt
+        .hotspots
+        .into_iter()
+        .map(|h| Hotspot {
+            min: at(h.min),
+            size: (h.size.0 * scale, h.size.1 * scale),
+            ..h
+        })
+        .collect();
+    let blocks = pt
+        .blocks
+        .into_iter()
+        .map(|b| BlockRef {
+            origin: at(b.origin),
+            ..b
+        })
+        .collect();
+    let mut warnings = Vec::new();
+    // La altura de las mayúsculas es cerca del 70 % del tamaño de la letra.
+    let cap = smallest * 0.7;
+    if cap.is_finite() && cap < MIN_CAP_HEIGHT {
+        warnings.push(format!(
+            "En la hoja {} el texto más chico queda de {cap:.1} mm de alto; para leerlo impreso usa una hoja mayor.",
+            sheet.label()
+        ));
+    }
+    Diagram {
+        width: pw,
+        height: ph,
+        elements,
+        hotspots,
+        blocks,
+        paper: Some(sheet),
+        warnings,
+    }
+}
+
+/// Un texto en uno o dos renglones de hasta `max` caracteres; lo que no
+/// cabe en el segundo se recorta.
+fn two_lines(text: &str, max: usize) -> Vec<String> {
+    let mut lines = wrap(text, max);
+    if lines.len() > 2 {
+        let rest = lines[1..].join(" ");
+        lines.truncate(1);
+        lines.push(shorten(&rest, max));
+    }
+    lines
+        .into_iter()
+        .map(|l| {
+            if l.chars().count() > max {
+                shorten(&l, max)
+            } else {
+                l
+            }
+        })
+        .collect()
 }
 
 /// Parte un texto en renglones de hasta `max` caracteres, por palabras.
@@ -1787,6 +2109,28 @@ fn xml(text: &str) -> String {
 }
 
 impl Diagram {
+    /// Cuánto mide un punto del diagrama en sus unidades: 1 sin hoja; en
+    /// una hoja de papel, la escala con que se ajustó (la barra, el trazo
+    /// más grueso, mide 3.5 puntos).
+    pub fn unit(&self) -> f64 {
+        if self.paper.is_none() {
+            return 1.0;
+        }
+        let widest = self
+            .elements
+            .iter()
+            .filter_map(|e| match e {
+                Element::Path { width, .. } => Some(*width),
+                _ => None,
+            })
+            .fold(0.0, f64::max);
+        if widest > 0.0 {
+            widest / 3.5
+        } else {
+            1.0
+        }
+    }
+
     /// El diagrama como SVG, con colores para impresión sobre fondo blanco.
     pub fn to_svg(&self) -> String {
         let color = |ink: Ink| match ink {
@@ -1797,17 +2141,15 @@ impl Diagram {
             Ink::Fails => "#b8401a",
             Ink::NotEvaluated => "#7a5a00",
         };
-        let dash = |dashed: bool| {
-            if dashed {
-                r#" stroke-dasharray="6 4""#
-            } else {
-                ""
-            }
-        };
+        let unit = self.unit();
+        let pattern = format!(r#" stroke-dasharray="{:.2} {:.2}""#, 6.0 * unit, 4.0 * unit);
+        let dash = |dashed: bool| if dashed { pattern.as_str() } else { "" };
         let mut out = String::new();
+        // En una hoja de papel el SVG mide lo que la hoja, en milímetros.
+        let suffix = if self.paper.is_some() { "mm" } else { "" };
         let _ = writeln!(
             out,
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w:.0}" height="{h:.0}" viewBox="0 0 {w:.0} {h:.0}">"#,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w:.1}{suffix}" height="{h:.1}{suffix}" viewBox="0 0 {w:.2} {h:.2}">"#,
             w = self.width,
             h = self.height
         );
@@ -1840,12 +2182,13 @@ impl Diagram {
                 } => {
                     let _ = writeln!(
                         out,
-                        r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" fill="none" stroke="{}" stroke-width="1.2"{}/>"#,
+                        r#"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="none" stroke="{}" stroke-width="{:.2}"{}/>"#,
                         min.0,
                         min.1,
                         size.0,
                         size.1,
                         color(*ink),
+                        1.2 * unit,
                         dash(*dashed)
                     );
                 }
@@ -1886,11 +2229,12 @@ impl Diagram {
         out
     }
 
-    /// El diagrama en DXF (formato R12, el que abren todos los programas de
-    /// CAD): líneas y textos en capas, una unidad por punto del diagrama,
-    /// pensada como milímetros. Los textos van en Windows-1252; un carácter
-    /// fuera de esa página va como `\U+XXXX`.
-    pub fn to_dxf(&self) -> Vec<u8> {
+    /// El diagrama en DXF R12, el formato que abre cualquier programa de CAD:
+    /// líneas y textos sueltos en capas, sin bloques, una unidad por punto
+    /// del diagrama (milímetros si se eligió una hoja). Los textos van en
+    /// Windows-1252; un carácter fuera de esa página va como `\U+XXXX`. El
+    /// DXF de siempre es [`Diagram::to_dxf`], en R2010 con bloques.
+    pub fn to_dxf_r12(&self) -> Vec<u8> {
         let mut out = String::new();
         let h = self.height;
         let pair = |out: &mut String, code: u32, value: &str| {

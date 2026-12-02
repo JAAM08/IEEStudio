@@ -26,9 +26,10 @@ pub use calc::{
 };
 pub use demand::DemandLine;
 pub use model::{
-    Area, Board, BreakerData, Circuit, CompressorLoad, Connection, Demand, FaultLocation, Feeder,
-    Load, LoadKind, MinimumLighting, MotorLoad, Mounting, Overrides, Panel, Phase, Project,
-    ProjectInfo, Settings, Source, SourceFault, Substation, Transformer, FORMAT_VERSION,
+    Area, Board, BreakerData, CatalogItem, Circuit, CompressorLoad, Connection, Demand,
+    EmbeddedImage, FaultLocation, Feeder, ImageFormat, Load, LoadKind, MinimumLighting, MotorLoad,
+    Mounting, Overrides, Panel, Phase, Pieces, Project, ProjectInfo, ReportImage, Settings,
+    SheetSize, Source, SourceFault, Substation, Transformer, FORMAT_VERSION, MAX_IMAGE_BYTES,
 };
 pub use motors::hp_label;
-pub use procedure::{insulation_name, material_name, size_label, Step};
+pub use procedure::{insulation_name, material_name, plain, size_label, Step};

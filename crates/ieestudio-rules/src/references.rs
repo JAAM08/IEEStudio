@@ -133,10 +133,13 @@ pub enum Rule {
     /// La falla de cada tablero descuenta la impedancia de sus alimentadores
     /// (punto a punto, decisión 0031).
     FeederFaultImpedance,
+    /// Las barras de un tablero no tienen menos capacidad que el
+    /// interruptor que lo protege (408-36, decisión 0040).
+    PanelboardProtection,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 56] = [
+    pub const ALL: [Rule; 57] = [
         Rule::DesignCurrent,
         Rule::StandardRatings,
         Rule::ConductorProtection,
@@ -193,6 +196,7 @@ impl Rule {
         Rule::SystemVoltageRatio,
         Rule::TransformerConnection,
         Rule::FeederFaultImpedance,
+        Rule::PanelboardProtection,
     ];
 
     /// Identificador con el que aparece en `references.csv`.
@@ -254,6 +258,7 @@ impl Rule {
             Rule::SystemVoltageRatio => "system_voltage_ratio",
             Rule::TransformerConnection => "transformer_connection",
             Rule::FeederFaultImpedance => "feeder_fault_impedance",
+            Rule::PanelboardProtection => "panelboard_protection",
         }
     }
 }

@@ -69,7 +69,7 @@ fn raceway_name(raceway: RacewayMaterial) -> &'static str {
 }
 
 /// Número con separador de miles y sin decimales sobrantes.
-pub(crate) fn plain(value: f64) -> String {
+pub fn plain(value: f64) -> String {
     let text = format!("{value:.3}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     let (int, frac) = text.split_once('.').unwrap_or((text, ""));
@@ -101,7 +101,7 @@ pub(crate) fn current_step(
             title: "Corriente del circuito".into(),
             formula: None,
             substitution: format!("I = {current_a:.2} A"),
-            note: Some("Corriente capturada directamente.".into()),
+            note: Some("Corriente dada como dato del equipo.".into()),
             references: vec![],
         };
     };
@@ -207,7 +207,7 @@ pub(crate) fn conductor_steps(d: &ConductorData) -> Vec<Step> {
             substitution: format!("{}P-{:.0} A", d.poles, d.breaker_a),
             note: Some(if d.breaker_forced {
                 format!(
-                    "Fijado por ti. No debe ser menor que la corriente de diseño de {:.2} A y debe proteger al conductor.",
+                    "Interruptor indicado en el proyecto. No debe ser menor que la corriente de diseño de {:.2} A y debe proteger al conductor.",
                     d.design_a
                 )
             } else {
@@ -250,7 +250,7 @@ pub(crate) fn conductor_steps(d: &ConductorData) -> Vec<Step> {
             && c.terminal_rating == ieestudio_core::TempRating::C75
             && d.breaker_a <= d.profile.parameters.terminal_60c_limit_a
         {
-            " Terminales de 75 °C declaradas por el usuario (110-14(c)(1)(a)(4)): el interruptor y el equipo de los dos extremos deben estar marcados para conductores de 75 °C; verifícalo en su placa."
+            " Terminales de 75 °C (110-14(c)(1)(a)(4)): el interruptor y el equipo de los dos extremos están marcados para conductores de 75 °C, según su placa."
         } else {
             ""
         }),

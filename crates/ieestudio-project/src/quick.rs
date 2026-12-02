@@ -678,6 +678,7 @@ impl QuickInput {
                 conduit: (self.conduit != settings.conduit).then_some(self.conduit),
                 ..crate::Overrides::default()
             },
+            pieces: Vec::new(),
         }
     }
 }

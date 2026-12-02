@@ -694,7 +694,7 @@ fn h05_conexion_que_contradice_el_sistema_es_dato_invalido() {
     assert_eq!(issue.kind, IssueKind::Invalid);
     assert_eq!(
         issue.reason,
-        "la conexión del transformador de la acometida (Monofásico) no corresponde al sistema declarado (3F-4H, trifásico en estrella). Verifica si capturaste una unidad monofásica o un banco: varias unidades monofásicas que forman un banco trifásico se capturan con la conexión del banco completo"
+        "la conexión del transformador de la acometida (Monofásico) no corresponde al sistema declarado (3F-4H, trifásico en estrella). Si es un banco de unidades monofásicas, su conexión es la del banco completo"
     );
     let check = result.panels[0]
         .runs()
@@ -950,7 +950,7 @@ fn h07_el_dictamen_dice_en_lo_evaluado() {
     let text = compliance_text(&result);
     assert_eq!(
         text,
-        "Conforme en lo evaluado con NOM-001-SEDE-2012: lo que el programa verifica cumple y nada quedó sin evaluar. La capacidad interruptiva se verificó con un método conservador: la falla estimada es una cota superior."
+        "Conforme en lo evaluado con NOM-001-SEDE-2012: todo lo verificado cumple y nada quedó sin evaluar. La capacidad interruptiva se verificó con un método conservador: la falla estimada es una cota superior."
     );
 }
 
@@ -1445,7 +1445,7 @@ fn cortocircuito_apagado_queda_fuera_de_alcance_anotado() {
     assert_eq!(off.verdict.compliance, Compliance::Conforms);
     assert_eq!(
         compliance_text(&off),
-        "Conforme en lo evaluado con NOM-001-SEDE-2012: lo que el programa verifica cumple y nada quedó sin evaluar. Fuera de alcance: capacidad interruptiva (NOM-001-SEDE-2012: 110-9, 110-10), no se revisó en este proyecto porque el cálculo de cortocircuito está apagado; requiere estudio de cortocircuito."
+        "Conforme en lo evaluado con NOM-001-SEDE-2012: todo lo verificado cumple y nada quedó sin evaluar. Fuera de alcance: capacidad interruptiva (NOM-001-SEDE-2012: 110-9, 110-10), no se revisó en este proyecto porque el cálculo de cortocircuito está apagado; requiere estudio de cortocircuito."
     );
     // Los tramos son los mismos.
     let statuses = |r: &ProjectResult| -> Vec<Status> {

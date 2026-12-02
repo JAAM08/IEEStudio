@@ -14,6 +14,10 @@ use std::sync::{Arc, Mutex};
 pub enum Purpose {
     Project,
     Excel,
+    /// Logo de la empresa para la memoria (decisión 0041).
+    Logo,
+    /// Imagen de los anexos de la memoria.
+    Image,
 }
 
 /// Un archivo que el usuario eligió abrir.

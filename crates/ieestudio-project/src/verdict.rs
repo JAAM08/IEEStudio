@@ -87,7 +87,7 @@ impl From<Status> for Outcome {
 /// aprobación profesional.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Compliance {
-    /// Todo lo que el programa verifica cumple y nada quedó sin evaluar. Las
+    /// Todo todo lo verificado cumple y nada quedó sin evaluar. Las
     /// verificaciones fuera de su alcance no cuentan.
     Conforms,
     /// Al menos una verificación no cumple.
@@ -228,7 +228,7 @@ impl Verdict {
         self.out_of_scope.push(OutOfScope {
             name: "Carga mínima de alumbrado por tablero".into(),
             resolve_with: format!(
-                "por criterio del proyecto se verificó con el área total en el alimentador general; {} se {} con su carga capturada",
+                "por criterio del proyecto se verificó con el área total en el alimentador general; {} se {} con su carga conectada",
                 join_names(panels),
                 if panels.len() == 1 { "calculó" } else { "calcularon" }
             ),
@@ -282,13 +282,13 @@ impl Verdict {
                 Status::Complies,
                 match self.out_of_scope_text() {
                     Some(note) => format!(
-                        "{heading} con {profile_code}: lo que el programa verifica cumple y nada quedó sin evaluar. {note}"
+                        "{heading} con {profile_code}: todo lo verificado cumple y nada quedó sin evaluar. {note}"
                     ),
                     None if self.conservative_fault => format!(
-                        "{heading} con {profile_code}: lo que el programa verifica cumple y nada quedó sin evaluar. La capacidad interruptiva se verificó con un método conservador: la falla estimada es una cota superior."
+                        "{heading} con {profile_code}: todo lo verificado cumple y nada quedó sin evaluar. La capacidad interruptiva se verificó con un método conservador: la falla estimada es una cota superior."
                     ),
                     None => format!(
-                        "{heading} con {profile_code}: lo que el programa verifica cumple y nada quedó sin evaluar."
+                        "{heading} con {profile_code}: todo lo verificado cumple y nada quedó sin evaluar."
                     ),
                 },
             ),
@@ -331,8 +331,7 @@ impl Verdict {
             (
                 "Aprobación profesional",
                 Status::NotEvaluated,
-                "Pendiente: la otorga quien revisa y firma el proyecto; el programa no la emite."
-                    .to_string(),
+                "Pendiente: la otorga quien revisa y firma el proyecto.".to_string(),
             ),
         ]
     }

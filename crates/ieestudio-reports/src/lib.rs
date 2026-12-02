@@ -6,15 +6,18 @@
 
 use std::fmt::Write as _;
 
+mod memoria;
+
+pub(crate) use ieestudio_project::plain;
+
 use ieestudio_core::{CircuitKind, System};
-use ieestudio_diagrams::plan;
 use ieestudio_project::quick::{QuickInput, QuickResult};
 use ieestudio_project::verdict::Verdict;
 use ieestudio_project::{
-    insulation_name, material_name, size_label, MinimumLighting, PanelResult, Project, ProjectInfo,
-    ProjectResult, RunResult, Status, Step,
+    insulation_name, material_name, size_label, PanelResult, Project, ProjectInfo, ProjectResult,
+    RunResult, Status, Step,
 };
-use ieestudio_rules::{cite_all, Profile, Rule};
+use ieestudio_rules::cite_all;
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
 
@@ -25,52 +28,77 @@ static FONTS: [&[u8]; 3] = [
 ];
 
 /// Estilo y funciones del documento.
-const PREAMBLE: &str = r##"
+pub(crate) const PREAMBLE: &str = r##"
+#let azul = rgb("#1F497D")
+#let cabecera = rgb("#DCE6F1")
 #let tinta = rgb("#1b222c")
 #let gris = rgb("#5d6877")
-#let linea = rgb("#d5dae1")
-#let acento = rgb("#b97a00")
-#let bien = rgb("#1f8a5b")
-#let mal = rgb("#b8401a")
-#let duda = rgb("#7a5a00")
+#let linea = rgb("#b8c2cf")
+#let acento = azul
+#let bien = rgb("#1E7B3A")
+#let mal = rgb("#B3261E")
+#let duda = rgb("#8A6100")
 
-#set document(title: titulo, author: "IEEStudio")
+#set document(title: titulo, author: if empresa != "" { empresa } else { "IEEStudio" })
 #set page(
   paper: "us-letter",
-  margin: (x: 1.8cm, top: 2.2cm, bottom: 2cm),
+  margin: (x: 2.2cm, top: 2.6cm, bottom: 2.2cm),
   header: context {
     set text(8pt, fill: gris)
-    grid(columns: (1fr, auto), titulo, [IEEStudio · #perfil])
-    v(-6pt)
-    line(length: 100%, stroke: 0.5pt + linea)
+    grid(
+      columns: (auto, 1fr, auto),
+      column-gutter: 8pt,
+      align: horizon,
+      if logo != none { image(logo, height: 0.8cm) } else { [] },
+      if empresa != "" { text(font: "IBM Plex Sans SmBld", fill: azul, empresa) } else { [] },
+      titulo,
+    )
+    v(-4pt)
+    line(length: 100%, stroke: 0.7pt + azul)
   },
   footer: context {
     set text(8pt, fill: gris)
+    line(length: 100%, stroke: 0.4pt + linea)
+    v(-4pt)
     grid(
       columns: (1fr, auto),
-      [Generado con IEEStudio #version. No constituye aprobación profesional.],
+      if pie != "" { pie } else { titulo },
       [Página #counter(page).display() de #counter(page).final().first()],
     )
   },
 )
 #set text(font: "IBM Plex Sans", size: 9.5pt, fill: tinta, lang: "es")
-#set par(leading: 0.55em)
-#show heading.where(level: 1): it => block(above: 1.6em, below: 0.8em, text(13pt, font: "IBM Plex Sans SmBld", it.body))
-#show heading.where(level: 2): it => block(above: 1.4em, below: 0.7em, text(10.5pt, font: "IBM Plex Sans SmBld", it.body))
+#set par(leading: 0.6em, justify: true)
+#set heading(numbering: "1.1.")
+#show heading.where(level: 1): it => block(above: 1.8em, below: 0.9em, width: 100%, {
+  text(14pt, font: "IBM Plex Sans SmBld", fill: azul, it)
+  v(-6pt)
+  line(length: 100%, stroke: 0.8pt + azul)
+})
+#show heading.where(level: 2): it => block(above: 1.4em, below: 0.7em, text(11pt, font: "IBM Plex Sans SmBld", fill: azul, it))
+#show heading.where(level: 3): it => block(above: 1.2em, below: 0.5em, text(10pt, font: "IBM Plex Sans SmBld", it))
+#show outline.entry.where(level: 1): it => { v(4pt); strong(it) }
 
 #let mono(t) = text(font: "IBM Plex Mono", size: 8.5pt, t)
 #let estado(e) = {
   let color = if e == "Cumple" { bien } else if e == "No cumple" { mal } else { duda }
   text(fill: color, font: "IBM Plex Sans SmBld", e)
 }
-#let rotulo(t) = text(7.5pt, fill: gris, tracking: 0.4pt, upper(t))
+#let rotulo(t) = text(7.5pt, font: "IBM Plex Sans SmBld", t)
+#let referencia(t) = text(7.5pt, fill: gris, style: "italic", t)
 
 #let datos(..pares) = table(
-  columns: (5.2cm, 1fr),
-  stroke: (x, y) => (bottom: 0.5pt + linea),
-  inset: (x: 0pt, y: 4.5pt),
-  ..pares.pos().enumerate().map(((i, c)) => if calc.even(i) { text(fill: gris, c) } else { c })
+  columns: (5.6cm, 1fr),
+  stroke: 0.5pt + linea,
+  fill: (x, y) => if x == 0 { cabecera },
+  inset: (x: 5pt, y: 4.5pt),
+  ..pares.pos().enumerate().map(((i, c)) => if calc.even(i) { text(font: "IBM Plex Sans SmBld", c) } else { c })
 )
+
+#let criterio(nombre, texto) = block(above: 0.6em, below: 0.6em, grid(
+  columns: (3.4cm, 1fr), column-gutter: 8pt,
+  text(font: "IBM Plex Sans SmBld", fill: azul, nombre), texto,
+))
 
 #let paso(n, nombre, formula, sustitucion, nota, ref) = block(
   breakable: false,
@@ -78,25 +106,26 @@ const PREAMBLE: &str = r##"
   inset: (left: 0pt, y: 3pt),
   grid(
     columns: (0.7cm, 1fr),
-    text(11pt, font: "IBM Plex Sans SmBld", fill: acento, str(n)),
+    text(10.5pt, font: "IBM Plex Sans SmBld", fill: azul, str(n)),
     {
       text(font: "IBM Plex Sans SmBld", nombre)
       if formula != none { linebreak(); text(fill: gris, mono(formula)) }
       linebreak()
       mono(sustitucion)
       if nota != none { linebreak(); text(8.5pt, fill: gris, nota) }
-      if ref != none { linebreak(); text(7.5pt, fill: acento, "Referencia: " + ref) }
+      if ref != none { linebreak(); referencia(ref) }
     },
   ),
 )
 
 #let cuadro(..filas) = {
-  set text(8pt)
+  set text(7.5pt)
   table(
     columns: (auto, 1fr, auto, auto, auto, auto, auto, auto, auto, auto, auto, auto),
     align: (x, y) => if x in (2, 3, 4, 9, 10) { right } else { left },
-    stroke: (x, y) => (bottom: 0.5pt + linea),
-    inset: (x: 4pt, y: 4.5pt),
+    stroke: 0.5pt + linea,
+    fill: (x, y) => if y == 0 { cabecera },
+    inset: (x: 3.5pt, y: 4pt),
     table.header(
       ..("ID", "Descripción", "Carga W", "I A", "L m", "Calibre", "Tierra", "Tubo", "ITM", "e %", "Σe %", "Estado").map(rotulo),
     ),
@@ -106,7 +135,7 @@ const PREAMBLE: &str = r##"
 "##;
 
 /// Texto como cadena de Typst, con comillas y diagonales invertidas escapadas.
-fn q(text: &str) -> String {
+pub(crate) fn q(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
@@ -116,7 +145,7 @@ fn opt(text: &Option<String>) -> String {
 
 /// `220/127 V, 3F-4H, trifásico en estrella`. La topología es la declarada
 /// (decisión 0030); sin ella, lo dice.
-fn system_label(system: &System) -> String {
+pub(crate) fn system_label(system: &System) -> String {
     let volts = match (system.line_to_line_v, system.line_to_neutral_v) {
         (Some(ll), Some(ln)) => format!("{ll:.0}/{ln:.0} V"),
         (Some(v), None) | (None, Some(v)) => format!("{v:.0} V"),
@@ -136,7 +165,7 @@ fn kind_label(kind: CircuitKind) -> &'static str {
     }
 }
 
-fn capitalize(text: &str) -> String {
+pub(crate) fn capitalize(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
@@ -152,7 +181,7 @@ fn yes_no(value: bool) -> &'static str {
     }
 }
 
-fn today() -> String {
+pub(crate) fn today() -> String {
     const MONTHS: [&str; 12] = [
         "enero",
         "febrero",
@@ -181,10 +210,11 @@ fn head(out: &mut String, title: &str, profile: &str) {
     let _ = writeln!(out, "#let titulo = {}", q(title));
     let _ = writeln!(out, "#let perfil = {}", q(&profile.to_uppercase()));
     let _ = writeln!(out, "#let version = {}", q(env!("CARGO_PKG_VERSION")));
+    out.push_str("#let empresa = \"\"\n#let pie = \"\"\n#let logo = none\n");
     out.push_str(PREAMBLE);
 }
 
-fn data_table(out: &mut String, rows: &[(&str, String)]) {
+pub(crate) fn data_table(out: &mut String, rows: &[(&str, String)]) {
     out.push_str("#datos(\n");
     for (name, value) in rows {
         let _ = writeln!(out, "  {}, {},", q(name), q(value));
@@ -192,7 +222,7 @@ fn data_table(out: &mut String, rows: &[(&str, String)]) {
     out.push_str(")\n");
 }
 
-fn steps(out: &mut String, steps: &[Step]) {
+pub(crate) fn steps(out: &mut String, steps: &[Step]) {
     for (i, step) in steps.iter().enumerate() {
         let _ = writeln!(
             out,
@@ -208,7 +238,7 @@ fn steps(out: &mut String, steps: &[Step]) {
 }
 
 /// Espacio para firmas. Con los datos de la obra, los nombres ya impresos.
-fn signatures(out: &mut String, info: Option<&ProjectInfo>) {
+pub(crate) fn signatures(out: &mut String, info: Option<&ProjectInfo>) {
     let name = |text: &str| {
         if text.trim().is_empty() {
             String::new()
@@ -244,7 +274,7 @@ fn signatures(out: &mut String, info: Option<&ProjectInfo>) {
 }
 
 /// `Sin falla estimada` o `Dato inválido, sin falla estimada`.
-fn issue_heading(kind: ieestudio_project::fault::IssueKind) -> &'static str {
+pub(crate) fn issue_heading(kind: ieestudio_project::fault::IssueKind) -> &'static str {
     match kind {
         ieestudio_project::fault::IssueKind::Invalid => "Dato inválido, sin falla estimada",
         _ => "Sin falla estimada",
@@ -252,7 +282,7 @@ fn issue_heading(kind: ieestudio_project::fault::IssueKind) -> &'static str {
 }
 
 /// Cálculo, verificación normativa y aprobación profesional, en tres filas.
-fn verdict_table(out: &mut String, verdict: &Verdict, code: &str) {
+pub(crate) fn verdict_table(out: &mut String, verdict: &Verdict, code: &str) {
     out.push_str("#table(columns: (4.2cm, 2.6cm, 1fr), stroke: (x, y) => (bottom: 0.5pt + linea), inset: (x: 0pt, y: 5pt),\n");
     for (level, status, detail) in verdict.lines(code) {
         let state = match status {
@@ -276,7 +306,7 @@ fn verdict_table(out: &mut String, verdict: &Verdict, code: &str) {
 }
 
 /// Carga del alimentador por grupo, según el artículo 220.
-fn demand_table(out: &mut String, panel: &ieestudio_project::PanelResult) {
+pub(crate) fn demand_table(out: &mut String, panel: &ieestudio_project::PanelResult) {
     if panel.demand.is_empty() || panel.load_unknown.is_some() {
         return;
     }
@@ -306,7 +336,7 @@ fn demand_table(out: &mut String, panel: &ieestudio_project::PanelResult) {
     out.push_str(")\n");
 }
 
-fn schedule_row(out: &mut String, id: &str, item: &RunResult) {
+pub(crate) fn schedule_row(out: &mut String, id: &str, item: &RunResult) {
     let cells: Vec<String> = match &item.run {
         Some(run) => {
             let size = if run.conductors_per_phase > 1 {
@@ -341,485 +371,15 @@ fn schedule_row(out: &mut String, id: &str, item: &RunResult) {
     let _ = writeln!(out, "estado({}),", q(item.status.label()));
 }
 
-fn panel_runs(panel: &PanelResult) -> impl Iterator<Item = (String, &RunResult)> {
+pub(crate) fn panel_runs(panel: &PanelResult) -> impl Iterator<Item = (String, &RunResult)> {
     std::iter::once(("ALIM".to_string(), &panel.feeder))
         .chain(panel.secondary.iter().map(|s| ("SEC".to_string(), s)))
         .chain(panel.circuits.iter().map(|c| (c.id.clone(), c)))
 }
 
-/// Texto Typst de la memoria de cálculo de un proyecto.
+/// Texto Typst de la memoria de cálculo de un proyecto (decisión 0041).
 pub fn project_source(project: &Project, result: &ProjectResult) -> String {
-    let s = &project.settings;
-    let profile = Profile::by_id(&project.profile).unwrap_or(Profile::nom_001_sede_2012());
-    let mut out = String::new();
-    let info = &project.info;
-    let revision = info.revision.trim();
-    head(
-        &mut out,
-        &if revision.is_empty() {
-            format!("Memoria de cálculo · {}", project.name)
-        } else {
-            format!("Memoria de cálculo · {} · Rev. {revision}", project.name)
-        },
-        &project.profile,
-    );
-    let date = if info.date.trim().is_empty() {
-        today()
-    } else {
-        info.date.trim().to_string()
-    };
-
-    let _ = writeln!(
-        out,
-        "#text(18pt, font: \"IBM Plex Sans SmBld\", \"Memoria de cálculo eléctrico\")\n\n#text(12pt, {})\n\n#text(fill: gris, {})",
-        q(&project.name),
-        q(&format!(
-            "Instalación eléctrica de baja tensión calculada con la {} · {date}",
-            project.profile.to_uppercase(),
-        ))
-    );
-
-    let mut work: Vec<(&str, String)> = Vec::new();
-    for (label, value) in [
-        ("Cliente", &info.client),
-        ("Ubicación", &info.location),
-        ("Revisión", &info.revision),
-        ("Elaboró", &info.prepared_by),
-        ("Responsable", &info.responsible),
-        ("Cédula profesional", &info.license),
-    ] {
-        if !value.trim().is_empty() {
-            work.push((label, value.trim().to_string()));
-        }
-    }
-    if !work.is_empty() {
-        out.push_str("\n= Datos de la obra\n");
-        data_table(&mut out, &work);
-    }
-
-    out.push_str("\n= Datos y criterios de diseño\n");
-    data_table(
-        &mut out,
-        &[
-            (
-                "Suministro",
-                format!(
-                    "{}, {}",
-                    project.source.name,
-                    system_label(&project.source.system)
-                ),
-            ),
-            (
-                "Tipo de inmueble",
-                project
-                    .occupancy
-                    .as_deref()
-                    .and_then(|id| profile.occupancy(id))
-                    .map_or("Sin elegir".to_string(), |o| {
-                        format!("{} ({} VA/m², Tabla 220-12)", o.label, o.va_per_m2)
-                    }),
-            ),
-            // Lo que la norma pide y este cálculo no verifica, para que nadie
-            // lo dé por revisado (decisión 0018). Con datos de la fuente la
-            // capacidad interruptiva se verifica por bus infinito (0023).
-            match &result.fault {
-                Some(study) => ("Capacidad interruptiva", interrupting_basis(profile, study)),
-                None => (
-                    "Fuera de alcance",
-                    result
-                        .verdict
-                        .out_of_scope
-                        .iter()
-                        .map(|o| format!("{}: {}", o.label(), o.resolve_with))
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                ),
-            },
-            (
-                "Conductor al electrodo de puesta a tierra",
-                result.grounding_electrode.as_ref().map_or(
-                    "Sin alimentador calculado desde la fuente".to_string(),
-                    |g| {
-                        format!(
-                            "{} de cobre para una acometida de {} (Tabla 250-66)",
-                            size_label(&g.size),
-                            g.service
-                        )
-                    },
-                ),
-            ),
-            ("Conductor", capitalize(material_name(s.material))),
-            ("Aislamiento", insulation_name(s.insulation).to_string()),
-            ("Canalización", s.conduit.to_string()),
-            ("Temperatura ambiente", format!("{} °C", s.ambient_c)),
-            ("Lugar mojado", yes_no(s.wet_location).to_string()),
-            (
-                "Conductor de puesta a tierra",
-                if s.bare_grounding {
-                    "Desnudo"
-                } else {
-                    "Aislado"
-                }
-                .to_string(),
-            ),
-            (
-                "Caída de tensión permitida",
-                format!(
-                    "{} % en circuitos derivados, {} % en alimentadores y {} % acumulada",
-                    s.branch_drop_limit_percent,
-                    s.feeder_drop_limit_percent,
-                    s.total_drop_limit_percent
-                ),
-            ),
-            (
-                "Carga mínima de alumbrado",
-                match s.minimum_lighting {
-                    MinimumLighting::EveryPanel => format!(
-                        "Por área en cada tablero ({})",
-                        profile.clause(Rule::LightingLoad)
-                    ),
-                    MinimumLighting::TotalAtSource => format!(
-                        "Con el área total en el alimentador general ({}); los subtableros sin área se calculan con su carga capturada",
-                        profile.clause(Rule::LightingLoad)
-                    ),
-                },
-            ),
-            (
-                "Temperatura de terminales",
-                if s.terminals_75c {
-                    format!(
-                        "75 °C: el equipo está marcado para conductores de 75 °C ({}); los tramos que dicen otra cosa lo indican",
-                        profile.clause(Rule::Terminals)
-                    )
-                } else {
-                    format!(
-                        "Regla de {}: 60 °C con 100 A o menos, 75 °C arriba de 100 A, salvo los tramos con terminales de 75 °C declaradas",
-                        profile.clause(Rule::Terminals)
-                    )
-                },
-            ),
-            (
-                "Corriente para la caída de tensión",
-                if s.drop_with_installed_load {
-                    "La de la carga capturada con sus factores de demanda, sin lo que agrega la mínima por área; la mínima dimensiona conductor y protección".to_string()
-                } else {
-                    "La de la carga calculada del tramo, con la mínima por área si la hay".to_string()
-                },
-            ),
-            (
-                "Resistencia para la caída de tensión",
-                match s.resistance_temperature_c {
-                    Some(t) => format!(
-                        "Ajustada a {t} °C ({})",
-                        profile.clause(Rule::ResistanceTemperature)
-                    ),
-                    None => format!(
-                        "La de la tabla de impedancias, a 75 °C ({})",
-                        profile.clause(Rule::Impedance)
-                    ),
-                },
-            ),
-            (
-                "Interruptores",
-                format!(
-                    "Capacidades normalizadas ({}), {} 16, 32 y 63 A",
-                    profile.clause(Rule::StandardRatings),
-                    if s.include_iec_ratings {
-                        "incluidas"
-                    } else {
-                        "sin"
-                    }
-                ),
-            ),
-            (
-                "Norma",
-                format!(
-                    "{}, {} (edición {})",
-                    profile.document.code, profile.document.title, profile.document.edition
-                ),
-            ),
-        ],
-    );
-
-    out.push_str("\n= Resumen\n");
-    verdict_table(&mut out, &result.verdict, &profile.document.code);
-    let _ = writeln!(
-        out,
-        "De los tramos calculados, #text(fill: bien, font: \"IBM Plex Sans SmBld\")[{} cumplen], #text(fill: mal, font: \"IBM Plex Sans SmBld\")[{} no cumplen] y #text(fill: duda, font: \"IBM Plex Sans SmBld\")[{} quedaron sin evaluar]. Un tramo «sin evaluar» no está aprobado: falta un dato o su regla aún no está implementada. La capacidad interruptiva se revisa aparte, por tablero.",
-        result.complies, result.fails, result.not_evaluated
-    );
-
-    for panel in &result.panels {
-        let _ = writeln!(out, "\n== Cuadro de cargas · #{};", q(&panel.name));
-        let [a, b, c] = panel.phase_va;
-        let mut transformer = String::new();
-        if let Some(t) = &panel.transformer {
-            match (t.kva, t.load_percent) {
-                (Some(kva), Some(load)) => transformer.push_str(&format!(
-                    " Se alimenta por un transformador intermedio de {kva} kVA (primario {}, secundario {}), cargado al {load:.0} %.",
-                    t.primary_a.map_or("—".into(), |a| format!("{a:.2} A")),
-                    t.secondary_a.map_or("—".into(), |a| format!("{a:.2} A")),
-                )),
-                (Some(kva), None) => transformer.push_str(&format!(
-                    " Se alimenta por un transformador intermedio de {kva} kVA; su carga no se conoce."
-                )),
-                _ => transformer.push_str(
-                    " Se alimenta por un transformador intermedio sin potencia capturada: sus dos lados quedan sin calcular.",
-                ),
-            }
-        }
-        let balance = match panel.imbalance_percent {
-            Some(i) => format!(
-                " Carga por fase: A {a:.0} VA, B {b:.0} VA, C {c:.0} VA; desbalance de {i:.1} %."
-            ),
-            None => String::new(),
-        };
-        // Una suma parcial no es la carga del tablero (pendiente 19).
-        let load = match &panel.load_unknown {
-            None => format!(
-                "Carga conectada de {:.0} W y carga calculada del alimentador de {:.0} VA ({:.0} W, factor resultante {:.2}), factor de potencia {:.2}.{balance}",
-                panel.connected_w, panel.demanded_va, panel.demanded_w, panel.demand_factor, panel.power_factor
-            ),
-            Some(why) => format!("La carga del tablero no se conoce: {why}."),
-        };
-        let _ = writeln!(
-            out,
-            "#text(fill: gris, {})",
-            q(&format!("{load}{transformer}"))
-        );
-        demand_table(&mut out, panel);
-        out.push_str("#cuadro(\n");
-        for (id, item) in panel_runs(panel) {
-            schedule_row(&mut out, &id, item);
-        }
-        out.push_str(")\n");
-    }
-
-    // Diagrama unifilar en una hoja horizontal, ajustado a la página.
-    let svg = plan(project, result).to_svg();
-    let _ = writeln!(
-        out,
-        "\n#page(flipped: true)[\n= Diagrama unifilar\n#block(height: 1fr, width: 100%, image(bytes({}), format: \"svg\", width: 100%, height: 100%, fit: \"contain\"))\n]",
-        q(&svg)
-    );
-
-    // Observaciones: todo lo que no cumple o no se evaluó, y los avisos.
-    let mut notes = Vec::new();
-    for panel in &result.panels {
-        for (id, item) in panel_runs(panel) {
-            for check in item.checks.iter().filter(|c| c.status != Status::Complies) {
-                let who = if id == "ALIM" {
-                    format!("Alimentador de {}", panel.name)
-                } else if id == "SEC" {
-                    format!("Secundario del transformador de {}", panel.name)
-                } else {
-                    format!("{id} {}", item.name)
-                };
-                let cite = cite_all(&check.references).map_or(String::new(), |c| format!(" ({c})"));
-                notes.push(format!(
-                    "- #estado({}) · #{}; · #{}; #{};",
-                    q(check.status.label()),
-                    q(&who),
-                    q(&format!("{}:", check.name)),
-                    q(&format!("{}{cite}", check.detail))
-                ));
-            }
-        }
-    }
-    // La capacidad interruptiva, una vez por lugar.
-    for group in result.fault.iter().flat_map(|f| &f.groups) {
-        if group.status == Status::Complies {
-            continue;
-        }
-        let cite = cite_all(&group.references).map_or(String::new(), |c| format!(" ({c})"));
-        notes.push(format!(
-            "- #estado({}) · #{}; · #{};",
-            q(interrupting_label(group)),
-            q(&format!("Capacidad interruptiva en {}:", group.place)),
-            q(&format!("{}{cite}", interrupting_detail(&group.summary())))
-        ));
-    }
-    for warning in &result.warnings {
-        notes.push(format!(
-            "- #text(fill: duda, font: \"IBM Plex Sans SmBld\")[Aviso] · #{};",
-            q(warning)
-        ));
-    }
-    for flag in &result.duplicate_flags {
-        notes.push(format!(
-            "- #text(fill: duda, font: \"IBM Plex Sans SmBld\")[Aviso] · #{};",
-            q(&flag.text())
-        ));
-    }
-    for hint in &result.kind_hints {
-        notes.push(format!(
-            "- #text(fill: duda, font: \"IBM Plex Sans SmBld\")[Aviso] · #{};",
-            q(&hint.text())
-        ));
-    }
-    for label in &result.confirmed_general {
-        notes.push(format!(
-            "- Nota · #{};",
-            q(&format!(
-                "{label}: se confirmó como otra carga aunque su nombre parece de un motor; no aporta a la corriente de falla"
-            ))
-        ));
-    }
-    out.push_str("\n= Observaciones\n");
-    if notes.is_empty() {
-        out.push_str("Todos los tramos cumplen y no hay avisos.\n");
-    } else {
-        out.push_str(&notes.join("\n"));
-        out.push('\n');
-    }
-
-    if let Some(study) = &result.fault {
-        out.push_str("\n= Corriente de falla y capacidad interruptiva\n");
-        out.push_str(&format!("#text(fill: gris)[Método conservador. El dato de la suministradora en baja tensión se usa tal cual; en media tensión, la red se representa con la impedancia que da esa corriente y se combina en cuadratura con la del transformador de la acometida (decisión 0029). Sin dato, por bus infinito: la red aguas arriba se toma sin impedancia. En cada tablero se descuentan sus alimentadores (método punto a punto, decisión 0031): resistencia y reactancia de la Tabla 9, con la resistencia corregida a {temp} °C con la Tabla 8, nota 2, combinadas en cuadratura con la impedancia de la fuente, cuya relación X/R no se conoce; un tramo sin longitud no se descuenta. Así cada valor sigue siendo una cota superior. Los motores de cada tensión aportan completos y los de otra tensión llegan a través de la impedancia de su transformador (decisión 0028). En el secundario de un transformador monofásico con derivación central (1F-3H) manda la falla de fase a neutro, estimada como {ln} veces la de fase a fase (máximo teórico del método punto a punto de Eaton Bussmann, decisión 0029); el dato de la suministradora no se multiplica. Un interruptor que alcanza la falla cumple; uno que no, queda no concluyente y requiere un estudio de cortocircuito.]\n", ln = study.line_to_neutral_factor, temp = study.conductor_temperature_c));
-        out.push_str("\n== Punto de conexión\n");
-        match (&study.source, &study.source_issue) {
-            (Some(bus), _) => {
-                steps(&mut out, &bus.steps);
-                motor_table(&mut out, bus);
-            }
-            (None, Some(issue)) => {
-                let _ = writeln!(
-                    out,
-                    "#text(fill: duda)[#{};]",
-                    q(&format!("{}: {}.", issue_heading(issue.kind), issue.reason))
-                );
-            }
-            (None, None) => {}
-        }
-        for panel in &result.panels {
-            match (&panel.fault, &panel.fault_issue) {
-                (Some(bus), _) => {
-                    // Las barras con su propia falla: las de un transformador
-                    // y las que descuentan sus alimentadores (decisión 0031).
-                    if matches!(
-                        bus.origin,
-                        ieestudio_project::fault::FaultOrigin::Transformer { .. }
-                    ) || bus.feeders.is_some()
-                    {
-                        let _ = writeln!(out, "\n== Barras de #{};", q(&panel.name));
-                        steps(&mut out, &bus.steps);
-                        motor_table(&mut out, bus);
-                    }
-                }
-                // Lo que falta y lo que es inválido se escriben los dos, cada
-                // uno con su nombre (H-11).
-                (None, Some(issue))
-                    if issue.kind != ieestudio_project::fault::IssueKind::OutOfScope =>
-                {
-                    let _ = writeln!(out, "\n== Barras de #{};", q(&panel.name));
-                    let _ = writeln!(
-                        out,
-                        "#text(fill: duda)[#{};]",
-                        q(&format!("{}: {}.", issue_heading(issue.kind), issue.reason))
-                    );
-                }
-                _ => {}
-            }
-        }
-        if !study.incomplete_motors.is_empty() {
-            out.push_str("\n== Motores sin datos\n");
-            out.push_str("#text(fill: gris)[Su aportación no se pudo calcular: la capacidad interruptiva de las barras a las que aportarían queda no concluyente.]\n");
-            let rows: Vec<(&str, String)> = study
-                .incomplete_motors
-                .iter()
-                .map(|m| (m.label.as_str(), capitalize(&m.missing)))
-                .collect();
-            data_table(&mut out, &rows);
-        }
-        let rows: Vec<(String, String)> = result
-            .panels
-            .iter()
-            .filter_map(|p| {
-                p.fault
-                    .as_ref()
-                    .map(|f| (p.name.clone(), format!("{:.2} kA", f.total_ka)))
-            })
-            .collect();
-        out.push_str("\n== Falla en las barras de cada tablero\n");
-        let rows: Vec<(&str, String)> = rows.iter().map(|(a, b)| (a.as_str(), b.clone())).collect();
-        data_table(&mut out, &rows);
-        // Una verificación por lugar, con sus interruptores.
-        for group in &study.groups {
-            let _ = writeln!(
-                out,
-                "\n#block(breakable: false)[\n== #{};\n#estado({}) #h(6pt) #{};\n]",
-                q(&format!("Capacidad interruptiva en {}", group.place)),
-                q(interrupting_label(group)),
-                q(&format!(
-                    "{}.",
-                    capitalize(interrupting_detail(&group.summary()))
-                ))
-            );
-            // Cómo se obtuvo: datos, hipótesis, lo que aporta y lo que falta.
-            for (title, items) in group.trace.sections() {
-                let _ = writeln!(
-                    out,
-                    "#text(size: 8.5pt, fill: gris, font: \"IBM Plex Sans SmBld\")[#{};]",
-                    q(title)
-                );
-                for item in items {
-                    let _ = writeln!(out, "#text(size: 8.5pt)[- #{};]", q(&item));
-                }
-            }
-            let rows: Vec<(&str, String)> = group
-                .breakers
-                .iter()
-                .map(|b| {
-                    (
-                        b.label.as_str(),
-                        match b.ka {
-                            Some(ka) => format!("{ka} kA"),
-                            None => "Sin dato".to_string(),
-                        },
-                    )
-                })
-                .collect();
-            data_table(&mut out, &rows);
-        }
-    }
-
-    out.push_str("\n= Procedimiento de cálculo\n");
-    out.push_str("#text(fill: gris)[Cada tramo muestra la fórmula, los valores sustituidos y la tabla o artículo de la norma. Los valores se presentan redondeados; el cálculo se hace sin redondear pasos intermedios.]\n");
-    for panel in &result.panels {
-        for (id, item) in panel_runs(panel) {
-            let title = if id == "ALIM" {
-                format!("Alimentador de {}", panel.name)
-            } else if id == "SEC" {
-                format!("Secundario del transformador de {}", panel.name)
-            } else {
-                format!("{id} · {}", item.name)
-            };
-            let _ = writeln!(
-                out,
-                "\n#block(breakable: false)[\n== #{};\n#estado({}) #h(6pt) #text(fill: gris, {})\n]",
-                q(&title),
-                q(item.status.label()),
-                q(&item
-                    .load_w
-                    .map_or_else(|| "Sin potencia".to_string(), |w| format!("Carga de {w:.0} W")))
-            );
-            match &item.run {
-                Some(run) => steps(&mut out, &run.steps),
-                None => {
-                    for check in &item.checks {
-                        let _ = writeln!(
-                            out,
-                            "#{};",
-                            q(&format!("{}: {}.", check.name, check.detail))
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    signatures(&mut out, Some(&project.info));
-    out
+    memoria::project_source(project, result).0
 }
 
 /// Texto Typst de la hoja de un cálculo rápido.
@@ -837,7 +397,7 @@ pub fn quick_source(input: &QuickInput, result: &QuickResult) -> String {
 
     out.push_str("\n= Datos\n");
     let load = if input.load_in_amperes {
-        format!("{} A, capturada como corriente", input.current_a)
+        format!("{} A, dada como corriente", input.current_a)
     } else {
         format!("{} W", input.power_w)
     };
@@ -954,9 +514,20 @@ pub fn quick_source(input: &QuickInput, result: &QuickResult) -> String {
 }
 
 fn compose(source: String) -> Result<PagedDocument, String> {
+    compose_with(source, &[])
+}
+
+/// Compone con archivos binarios que el texto pide por su nombre: el logo y
+/// las imágenes de la memoria.
+fn compose_with(source: String, files: &[(String, Vec<u8>)]) -> Result<PagedDocument, String> {
     let engine = TypstEngine::builder()
         .main_file(source)
         .fonts(FONTS)
+        .with_static_file_resolver(
+            files
+                .iter()
+                .map(|(name, bytes)| (name.as_str(), bytes.clone())),
+        )
         .build();
     engine
         .compile()
@@ -1022,12 +593,13 @@ impl Composed {
 
 /// Compone la memoria de un proyecto una vez, para verla página por página.
 pub fn compose_project(project: &Project, result: &ProjectResult) -> Result<Composed, String> {
-    compose(project_source(project, result)).map(|document| Composed { document })
+    let (source, files) = memoria::project_source(project, result);
+    compose_with(source, &files).map(|document| Composed { document })
 }
 
 /// Memoria de cálculo de un proyecto, en PDF.
 pub fn project_pdf(project: &Project, result: &ProjectResult) -> Result<Vec<u8>, String> {
-    render(project_source(project, result))
+    compose_project(project, result)?.pdf()
 }
 
 /// Hoja de un cálculo rápido, en PDF.
@@ -1035,33 +607,9 @@ pub fn quick_pdf(input: &QuickInput, result: &QuickResult) -> Result<Vec<u8>, St
     render(quick_source(input, result))
 }
 
-/// Cómo se verificó la capacidad interruptiva, para los datos del proyecto.
-fn interrupting_basis(profile: &Profile, study: &ieestudio_project::fault::FaultStudy) -> String {
-    let mut text = match &study.source {
-        Some(bus) => format!(
-            "Verificada con la corriente de falla estimada {} ({}): {:.2} kA en el punto de conexión",
-            bus.basis(),
-            profile.clause(Rule::AvailableFault),
-            bus.total_ka
-        ),
-        None => format!(
-            "Verificada donde hay falla estimada ({})",
-            profile.clause(Rule::AvailableFault)
-        ),
-    };
-    text.push_str(". Es una cota superior; un interruptor que no la alcanza queda no concluyente y requiere estudio de cortocircuito");
-    if !study.out_of_scope.is_empty() {
-        text.push_str(&format!(
-            ". Fuera de alcance en {}: falta la corriente de falla de la suministradora o los datos del transformador de la acometida",
-            study.out_of_scope.join(", ")
-        ));
-    }
-    text
-}
-
 /// Motores que aportan a unas barras: los de su tensión y lo que llega a
 /// través de cada transformador.
-fn motor_table(out: &mut String, bus: &ieestudio_project::fault::BusFault) {
+pub(crate) fn motor_table(out: &mut String, bus: &ieestudio_project::fault::BusFault) {
     let Some(m) = &bus.motors else {
         return;
     };
@@ -1088,12 +636,14 @@ fn motor_table(out: &mut String, bus: &ieestudio_project::fault::BusFault) {
 
 /// «No concluyente» cuando hay interruptores con dato que no alcanzan la
 /// falla estimada; «Sin evaluar» cuando solo faltan datos.
-fn interrupting_label(group: &ieestudio_project::fault::InterruptingGroup) -> &'static str {
+pub(crate) fn interrupting_label(
+    group: &ieestudio_project::fault::InterruptingGroup,
+) -> &'static str {
     group.label()
 }
 
 /// El resumen sin el «no concluyente» inicial, que ya va como etiqueta.
-fn interrupting_detail(summary: &str) -> &str {
+pub(crate) fn interrupting_detail(summary: &str) -> &str {
     summary.strip_prefix("no concluyente: ").unwrap_or(summary)
 }
 

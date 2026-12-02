@@ -52,6 +52,11 @@ const EXCEL_FILTER: Filter<'static> = Filter {
     extensions: &["xlsx"],
 };
 
+const IMAGE_FILTER: Filter<'static> = Filter {
+    name: "Imagen PNG o JPEG",
+    extensions: &["png", "jpg", "jpeg"],
+};
+
 const PROJECT_FILTER: Filter<'static> = Filter {
     name: "Proyecto de IEEStudio",
     extensions: &[EXTENSION, "vfp", "json"],
@@ -503,7 +508,38 @@ impl App {
             match picked.purpose {
                 Purpose::Project => self.open_picked(picked),
                 Purpose::Excel => self.import_picked(picked),
+                Purpose::Logo | Purpose::Image => self.image_picked(picked),
             }
+        }
+    }
+
+    /// Guarda en el proyecto el logo o una imagen de la memoria. La imagen
+    /// viaja dentro del archivo (decisión 0041).
+    fn image_picked(&mut self, picked: Picked) {
+        let name = picked.name.clone();
+        let image = picked
+            .bytes
+            .and_then(ieestudio_project::EmbeddedImage::new)
+            .map_err(|e| format!("No se pudo usar {name}: {e}."));
+        match image {
+            Ok(image) => {
+                let info = &mut self.doc.project.info;
+                if picked.purpose == Purpose::Logo {
+                    info.logo = Some(image);
+                    self.shared.done = Some("Logo agregado a la memoria".into());
+                } else {
+                    let title = name
+                        .rsplit_once('.')
+                        .map_or(name.as_str(), |(stem, _)| stem)
+                        .replace(['_', '-'], " ");
+                    info.images
+                        .push(ieestudio_project::ReportImage { title, image });
+                    self.shared.done = Some(format!("Imagen «{name}» agregada a los anexos"));
+                }
+                self.doc.edited();
+                self.notice = None;
+            }
+            Err(e) => self.notice = Some(e),
         }
     }
 
@@ -591,7 +627,9 @@ impl App {
                 return;
             }
         };
-        let bytes = ieestudio_diagrams::plan(&self.doc.project, result).to_dxf();
+        let diagram = ieestudio_diagrams::plan(&self.doc.project, result);
+        let warning = diagram.warnings.first().cloned();
+        let bytes = diagram.to_dxf();
         let stem = self.suggested_name();
         let stem = stem.trim_end_matches(&format!(".{EXTENSION}"));
         let filter = Filter {
@@ -603,6 +641,9 @@ impl App {
             "Unifilar guardado",
             files::save(&bytes, &name, filter, None),
         );
+        if let Some(warning) = warning {
+            self.notice = Some(warning);
+        }
     }
 
     /// Cuadro de cargas a Excel: tableros, circuitos y resultados.
@@ -2104,6 +2145,9 @@ impl App {
         } else {
             self.desktop_frame(ui, window_width)
         };
+        if let Some(purpose) = self.shared.pick.take() {
+            files::pick(&self.inbox, purpose, IMAGE_FILTER, &self.ctx);
+        }
         if let Some(outcome) = outcome {
             if let Some(view) = outcome.go {
                 self.go_to(view);
