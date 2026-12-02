@@ -161,7 +161,7 @@ if cli:
         subprocess.run([cli, "ejemplo", iees], check=True, stdout=subprocess.DEVNULL)
         subprocess.run([cli, "dxf", iees, os.path.join(tmp, "casa.dxf")], check=True, stdout=subprocess.DEVNULL)
         datos = json.loads(subprocess.run([cli, "calcular", iees, "--json"], check=True, capture_output=True, text=True).stdout)
-        lineas = leer(os.path.join(tmp, "casa.dxf"), "cp1252").splitlines()  # DXF R12
+        lineas = leer(os.path.join(tmp, "casa.dxf")).splitlines()  # DXF R2010, en UTF-8 (decisión 0043)
     # Pares código-valor del DXF; los textos son el código 1.
     textos = [lineas[i + 1].strip() for i in range(0, len(lineas) - 1, 2) if lineas[i].strip() == "1"]
     # En el unifilar, cada circuito lleva arriba su posición, su interruptor y
