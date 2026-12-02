@@ -89,6 +89,7 @@ fn feeder_load_cases() {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: area
                 .map(|m2| {

@@ -20,7 +20,9 @@ Columnas comunes:
 - `source`: de dónde sale el valor esperado (hoja de referencia, cálculo a mano).
 - `reviewed_by`: nombre y cédula de quien revisó el caso. **Vacío significa
   que el caso aún no tiene revisión de un ingeniero**; la prueba lo ejecuta,
-  pero no cuenta como validado.
+  pero no cuenta como validado. Los 48 casos de `nom-001-sede-2012/` los
+  revisó Juan Antonio Aguilar Martínez (diciembre de 2026). Un caso nuevo
+  entra vacío hasta su revisión; nunca se llena sin revisar.
 
 Un valor esperado vacío no se compara. Las tolerancias están en la unidad del
 valor mostrado.

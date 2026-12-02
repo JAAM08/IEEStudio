@@ -128,7 +128,7 @@ fn tools() -> Value {
                 "properties": {
                     "entrada": {
                         "type": "object",
-                        "description": "Campos de QuickInput: system {line_to_line_v, line_to_neutral_v, topology (SinglePhaseTwoWire, SinglePhaseThreeWire, ThreePhaseDelta, ThreePhaseWye; sin ella no se supone: tres fases y el neutro portador quedan sin evaluar)}, kind (LineToNeutral, LineToLine, ThreePhase), load_in_amperes, power_w, current_a, power_factor, continuous, length_m, size (\"12\", \"3/0\", \"250\"), conductors_per_phase, material (Copper, Aluminum), insulation (Thw, Thhn, Thwn2, Xhhw2…), has_neutral, nonlinear (true, false o ausente: sin capturar), conduit (Emt, Imc, Rmc, Pvc40, Pvc80), ambient_c, limit_percent, resistance_temperature_c, motor {hp, motor_type, nameplate_a, service_factor_marked}."
+                        "description": "Campos de QuickInput: system {line_to_line_v, line_to_neutral_v, topology (SinglePhaseTwoWire, SinglePhaseThreeWire, ThreePhaseDelta, ThreePhaseWye; sin ella no se supone: tres fases y el neutro portador quedan sin evaluar)}, kind (LineToNeutral, LineToLine, ThreePhase), load_in_amperes, power_w, current_a, power_factor, continuous, length_m, size (\"12\", \"3/0\", \"250\"), conductors_per_phase, material (Copper, Aluminum), insulation (Thw, Thhn, Thwn2, Xhhw2…), has_neutral, nonlinear (true, false o ausente: sin capturar), conduit (Emt, Imc, Rmc, Pvc40, Pvc80), ambient_c, limit_percent, resistance_temperature_c, motor {hp, motor_type, nameplate_a, service_factor_marked}, terminals_75c (true si el interruptor y el equipo están marcados para 75 °C; ausente o false aplica 110-14(c))."
                     }
                 }
             }

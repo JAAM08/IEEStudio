@@ -106,6 +106,7 @@ pub fn board(id: &str, parent: Option<&str>, kind: CircuitKind) -> Panel {
             occupancy: None,
             m2: 10.0,
         }],
+        no_floor_area: false,
         transformer: None,
         circuits: vec![],
     }

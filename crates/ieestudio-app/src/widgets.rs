@@ -24,6 +24,15 @@ pub const NONLINEAR: [(&str, Option<bool>); 3] = [
     ("No, lineal", Some(false)),
 ];
 
+/// Terminales de un tramo (decisión 0039).
+pub const TERMINALS: [(&str, Option<bool>); 3] = [
+    ("Las del proyecto", None),
+    ("Regla de 110-14(c)", Some(false)),
+    ("Marcadas para 75 °C", Some(true)),
+];
+
+pub const TERMINALS_HELP: &str = "Con 100 A o menos, 110-14(c)(1) pide la columna de 60 °C salvo que el interruptor y el equipo de los dos extremos estén marcados para conductores de 75 °C. Declara 75 °C solo si lo verificaste en su placa.";
+
 pub const NONLINEAR_HELP: &str = "En un circuito de tres fases con neutro de un sistema en estrella, con carga mayormente no lineal el neutro cuenta como conductor portador (310-15(b)(5)(3)). Sin capturar, ese conductor no se evalúa.";
 
 /// Topología de un sistema que no es de la lista (de un archivo anterior o

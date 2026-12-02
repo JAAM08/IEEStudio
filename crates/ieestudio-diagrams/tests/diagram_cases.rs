@@ -30,6 +30,7 @@ fn industrial() -> Project {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: vec![],
             circuits: vec![],
@@ -53,6 +54,7 @@ fn industrial() -> Project {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: vec![],
             circuits: vec![Circuit {

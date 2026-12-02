@@ -158,39 +158,96 @@
   `.gitattributes` para que GitHub cuente solo el Rust del programa. Sin
   cambios en el cálculo ni en lo que muestra la interfaz.
 
+- Mínima de alumbrado con el área total en el general, reparto de área por
+  alumbrado y caída de tensión con la carga capturada (decisión 0037, PR #35).
+- Corrección de cálculo y datos de diciembre de 2026 (decisión 0038):
+  corriente de la fase más cargada en alimentadores desbalanceados de dos y
+  tres fases; factor de potencia inválido rechazado antes de sumar la carga
+  (BT-01); superficie de 0 m², negativa o no numérica tratada como dato
+  inválido y no como área capturada, y tableros marcados «No atiende
+  superficie de piso». Casos de `fixtures/` revisados por Juan Antonio
+  Aguilar Martínez (48 de 48).
+- Terminales marcadas para 75 °C en circuitos de 100 A o menos
+  (110-14(c)(1)(a)(4), decisión 0039): por proyecto, por tramo y en el
+  cálculo rápido; el procedimiento y la memoria lo dicen.
+
 ## Pendiente, en orden
 
+Estado real de las auditorías (línea base en `etapa-0-linea-base.md`): de la
+de Fable, H-01, H-02, H-03, H-04, H-07, H-08 a H-18 y la conexión de H-05
+están corregidos; **H-06 sigue en pausa por decisión** (D-5) y **H-05
+conserva pendiente el cotejo de impedancias** con la NMX-J-116-ANCE-2017.
+No se vuelve a programar una corrección de esa lista sin demostrar antes con
+una prueba que el defecto existe hoy.
 
-El orden y el detalle están en `plan-1.0.md`. En resumen:
+### Requisitos para la beta
 
-- Etapa 1: cerrar los riesgos de cálculo y de dictamen (H-01 a H-07, H-10 y
-  H-11) con los criterios de la decisión 0029.
-- Etapa 2: hecha (H-12 a H-18 y pendientes 17 y 19); el 20 se diferió al
-  rediseño (decisión 0033).
-- Etapa 4: unifilar en el navegador y cadena de publicación (versión
-  visible, actualización del service worker, imágenes del sitio).
-- Etapa 5: rendimiento, incluido el tamaño del `.wasm` (50.8 MB) y la
-  composición de la memoria que bloquea la ventana (1.3 s en escritorio y
-  2.9 s en el navegador con 522 páginas). Revisar con 386 circuitos quedó en
-  7.8 ms por cuadro en R7.
-- Etapas 7 y 8: la interfaz adaptativa para escritorio, tableta y teléfono
-  quedó hecha con el rediseño 2026 (R1 a R7, decisión 0034); falta la prueba
-  en un teléfono real (abajo).
-- Por decidir: editar celdas directo en la tabla y plantillas de circuito.
+La beta es la primera versión cuyo cálculo se puede usar para un proyecto
+real con revisión normal del ingeniero. Requiere:
+
+0. Alcance de cálculo congelado: el de la versión 1.0 (abajo). Desde la beta
+   solo entran correcciones y lo que ya está en esta lista; un cálculo nuevo
+   (fotovoltaico, media tensión) espera a la 1.0.
+1. Casos de `fixtures/` revisados por un ingeniero (`reviewed_by`). **Hecho**:
+   48 de 48.
+2. Ningún error conocido del lado inseguro en el alcance de la 1.0. **Hecho**
+   con la decisión 0038; cualquier hallazgo nuevo de ese tipo la detiene.
+3. Prueba con un proyecto real contra su memoria original. **Hecho** con la
+   Casa del Jubilado, Silao (diciembre de 2026): coincidieron cargas por
+   fase y caídas de los circuitos derivados; las diferencias se explicaron y
+   llevaron a las decisiones 0037 y 0038.
+4. Cotejo de la tabla de impedancias de transformadores con la
+   NMX-J-116-ANCE-2017 (H-05). **Pendiente**: la fuente sigue provisional;
+   mientras tanto la capacidad interruptiva lo dice en la memoria.
+5. Este documento al día y las notas de la versión publicadas cuando Antonio
+   lo autorice.
+
+### Cálculo
+
+- Aumento proporcional de la tierra (250-122(b)): tomar como base el menor
+  calibre que el interruptor protege, no solo el que lleva la corriente
+  (hoy da un calibre mayor del necesario, del lado seguro).
+- Capacidad de las barras del tablero contra el interruptor principal (el
+  dato se guarda y solo se usa en la falla).
+- Corriente de la fase más cargada en el secundario de un transformador
+  intermedio (la decisión 0038 la aplica en los alimentadores sin
+  transformador).
+- Caída de tensión con la corriente del neutro en circuitos 1F-3H
+  desbalanceados (hoy se calcula como lazo de la fase, sin el neutro).
+- Decidir si la 0037 debe venir encendida en los proyectos nuevos.
+
+### Rendimiento
+
+- Composición de la memoria en segundo plano: Typst se compone hoy desde el
+  dibujo de la interfaz (`panels/report.rs`) y bloquea la ventana 1.3 s en
+  escritorio y 2.9 s en el navegador con 522 páginas. No se recompone en
+  cada tecla, pero sigue bloqueando mientras compone. Importará más con
+  memorias más complejas; no detiene el módulo fotovoltaico.
+- Tamaño del `.wasm` (50.8 MB).
+
+### Unifilar
+
+- Fase 3: tamaños de hoja y escala (A1, A0, doble carta) en mm; bloques con
+  atributos en el DXF y versión R2010.
+- El cuadro de referencias acomoda el texto en varias líneas en vez de
+  cortarlo.
+- Detalle de la fuente: apartarrayos, cortacircuitos, tipo de transformador,
+  base de medición, interruptor general y conductor de acometida.
+- Confirmar con la NMX-J-136-ANCE-2019 los símbolos (cotejados con la
+  edición 2007). Agregar la tabla de transformadores tipo pedestal
+  (NMX-J-285).
+
+### Interfaz y publicación
+
+- Unifilar en el navegador y cadena de publicación (versión visible,
+  actualización del service worker, imágenes del sitio).
 - Probar la interfaz en un teléfono y una tableta reales, iOS Safari incluido
   (lista en la sección 9 de `rediseno-2026-r7-retiro-y-cierre.md`).
 - Rehacer el video de la guía del sitio con la interfaz nueva.
-- Confirmar con la NMX-J-136-ANCE-2019 los símbolos del unifilar (cotejados
-  con la edición 2007) y con el texto de la NMX-J-116-ANCE la tabla de
-  impedancias (transcrita de una lámina). Agregar la de transformadores tipo
-  pedestal (NMX-J-285).
-- Unifilar fase 3: bloques con atributos en el DXF y tamaños de hoja.
+- Por decidir: editar celdas directo en la tabla y plantillas de circuito.
 
 Alcance de la versión 1.0: instalaciones residenciales, comerciales e
 industriales en baja tensión, con motores.
-
-1. Revisión de los casos de `fixtures/` por un ingeniero (`reviewed_by`).
-   Requisito para la beta.
 
 ## Después de la 1.0
 
