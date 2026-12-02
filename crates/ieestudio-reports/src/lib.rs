@@ -485,6 +485,20 @@ pub fn project_source(project: &Project, result: &ProjectResult) -> String {
                 },
             ),
             (
+                "Temperatura de terminales",
+                if s.terminals_75c {
+                    format!(
+                        "75 °C: el equipo está marcado para conductores de 75 °C ({}); los tramos que dicen otra cosa lo indican",
+                        profile.clause(Rule::Terminals)
+                    )
+                } else {
+                    format!(
+                        "Regla de {}: 60 °C con 100 A o menos, 75 °C arriba de 100 A, salvo los tramos con terminales de 75 °C declaradas",
+                        profile.clause(Rule::Terminals)
+                    )
+                },
+            ),
+            (
                 "Corriente para la caída de tensión",
                 if s.drop_with_installed_load {
                     "La de la carga capturada con sus factores de demanda, sin lo que agrega la mínima por área; la mínima dimensiona conductor y protección".to_string()

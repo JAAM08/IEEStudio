@@ -159,6 +159,13 @@ fn tiered(load: f64, tiers: &[&DemandTier]) -> (f64, String) {
 /// verifica la mínima de 220-12 en el alimentador general (decisión 0037).
 pub(crate) const AT_SOURCE_NOTE: &str = "Sin la mínima por área (220-12) en este tablero: por criterio del proyecto se verifica con el área total en el alimentador que sale de la fuente. Aquí se usa la carga capturada.";
 
+/// Nota del procedimiento de un tablero que no atiende superficie de piso.
+pub(crate) const NOT_APPLICABLE_NOTE: &str = "Sin la mínima por área (220-12): el usuario indicó que este tablero no atiende superficie de piso. Se usa la carga capturada.";
+
+/// Lo mismo, en la verificación «Carga del alimentador».
+pub(crate) const NOT_APPLICABLE_DETAIL: &str =
+    "la mínima de alumbrado por área (220-12) no aplica: el tablero no atiende superficie de piso (lo indicó el usuario)";
+
 /// Lo mismo, en la verificación «Carga del alimentador».
 pub(crate) const AT_SOURCE_DETAIL: &str =
     "la mínima de alumbrado por área (220-12) se verifica con el área total en el alimentador general";
@@ -190,6 +197,19 @@ fn minimums(
     let mut office_m2 = 0.0;
     let mut office_unit = 0.0;
     for area in areas {
+        // Una superficie de 0 m², negativa o no numérica no es un área
+        // capturada: es un dato inválido, y la mínima no se puede calcular.
+        if !(area.m2.is_finite() && area.m2 > 0.0) {
+            let name = if area.description.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" «{}»", area.description.trim())
+            };
+            issues.0.push(format!(
+                "la superficie del área{name} no es válida: debe ser mayor que 0 m²; si el tablero no atiende superficie de piso, márcalo así"
+            ));
+            continue;
+        }
         // En vivienda toda el área va con la carga de vivienda: la Tabla
         // 220-12 excluye a las viviendas de las áreas de menor carga.
         let kind = match (building, &area.occupancy) {
@@ -239,6 +259,9 @@ pub(crate) enum AreaMinimum {
     /// Solo para la corriente de la caída de tensión con la carga capturada:
     /// sin mínimas por área y sin notas.
     Installed,
+    /// El usuario indicó que el tablero no atiende superficie de piso: la
+    /// mínima por área no aplica y se dice.
+    NotApplicable,
 }
 
 /// Calcula la carga del alimentador de un tablero.
@@ -278,14 +301,15 @@ pub(crate) fn feeder_demand(
     }
     let areas: &[Area] = match area_minimum {
         AreaMinimum::Apply => &groups.areas,
-        AreaMinimum::AtSource | AreaMinimum::Installed => &[],
+        AreaMinimum::AtSource | AreaMinimum::Installed | AreaMinimum::NotApplicable => &[],
     };
     let min = minimums(profile, building, areas, &mut issues);
     // La mínima por área se verificó en el alimentador general: se dice en
     // el procedimiento y en la verificación, para que no parezca omitida.
-    let deferred = area_minimum == AreaMinimum::AtSource
-        && building.is_some()
-        && (groups.lighting.va > 0.0 || (dwelling && general_va > 0.0));
+    let has_area_load =
+        building.is_some() && (groups.lighting.va > 0.0 || (dwelling && general_va > 0.0));
+    let deferred = area_minimum == AreaMinimum::AtSource && has_area_load;
+    let not_applicable = area_minimum == AreaMinimum::NotApplicable && has_area_load;
     let apply_tables = demand == Demand::Article220 && building.is_some();
     let scale = match demand {
         Demand::Custom(f) => f,
@@ -364,6 +388,8 @@ pub(crate) fn feeder_demand(
             notes.push((label.to_string(), note));
         } else if deferred {
             notes.push((label.to_string(), AT_SOURCE_NOTE.to_string()));
+        } else if not_applicable {
+            notes.push((label.to_string(), NOT_APPLICABLE_NOTE.to_string()));
         }
         lines.push(DemandLine {
             label: label.into(),
@@ -573,8 +599,12 @@ pub(crate) fn feeder_demand(
         detail.push_str("; ");
         detail.push_str(AT_SOURCE_DETAIL);
     }
+    if not_applicable {
+        detail.push_str("; ");
+        detail.push_str(NOT_APPLICABLE_DETAIL);
+    }
     let mut check_rules = vec![Rule::FeederLoad];
-    if min.lighting_va > 0.0 || needs_area || deferred {
+    if min.lighting_va > 0.0 || needs_area || deferred || not_applicable {
         check_rules.push(Rule::LightingLoad);
     }
     let check = Check {

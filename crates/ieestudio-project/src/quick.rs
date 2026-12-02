@@ -64,6 +64,10 @@ pub struct QuickInput {
     /// en watts o amperes.
     #[serde(default)]
     pub motor: Option<MotorLoad>,
+    /// Interruptor y equipo marcados para conductores de 75 °C: con 100 A o
+    /// menos se usa la columna de 75 °C (110-14(c)(1)(a)(4), decisión 0039).
+    #[serde(default)]
+    pub terminals_75c: bool,
 }
 
 impl Default for QuickInput {
@@ -89,6 +93,7 @@ impl Default for QuickInput {
             limit_percent: 3.0,
             resistance_temperature_c: None,
             motor: None,
+            terminals_75c: false,
         }
     }
 }
@@ -242,7 +247,9 @@ fn sizing_input(
         current_carrying_conductors: current_carrying(input, n).unwrap_or(0),
         nipple: false,
         conductors_per_phase: n,
-        terminal_rating: None,
+        terminal_rating: input
+            .terminals_75c
+            .then_some(ieestudio_core::TempRating::C75),
         include_iec_ratings: false,
         minimum_size: None,
         voltage_drop: drop.map(|d| VoltageDropLimit {
@@ -319,6 +326,7 @@ fn protection(
         check: &check,
         minimum_size: minimum_size.as_ref(),
         grounding: grounding_size.as_ref().map(|g| (g, input.material)),
+        terminals_75c: input.terminals_75c,
     });
 
     // Tubería: fases y neutro del calibre elegido, más la tierra desnuda. Con

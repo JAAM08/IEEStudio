@@ -2342,7 +2342,9 @@ mod tests {
     /// Casos de referencia de la corriente nominal con conexión de una, dos
     /// o tres fases y de la aportación a través del transformador (H-14):
     /// `fixtures/engineering-cases/nom-001-sede-2012/fault_transfer.csv`.
-    /// Calculados a mano; `reviewed_by` queda vacío hasta una revisión real.
+    /// Calculados a mano; `reviewed_by` es el nombre de quien los revisó
+    /// (Juan Antonio Aguilar Martínez, diciembre de 2026). Nunca se llena sin
+    /// una revisión real.
     #[test]
     fn transfer_reference_cases() {
         use ieestudio_core::{CircuitKind, System};
@@ -2377,10 +2379,6 @@ mod tests {
             let r = split(line);
             let num = |name: &str| r[col(name)].parse::<f64>().unwrap();
             let id = &r[col("id")];
-            assert!(
-                r[col("reviewed_by")].is_empty(),
-                "{id}: no se inventa una firma"
-            );
             let kind = match r[col("connection")].as_str() {
                 "1F" => CircuitKind::LineToNeutral,
                 "2F" => CircuitKind::LineToLine,

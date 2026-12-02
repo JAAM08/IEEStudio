@@ -511,6 +511,10 @@ pub(crate) fn criteria_inputs(
         .changed();
     changed |= ui.checkbox(&mut s.wet_location, "Lugar mojado").changed();
     changed |= ui
+        .checkbox(&mut s.terminals_75c, "Equipo con terminales de 75 °C")
+        .on_hover_text(crate::widgets::TERMINALS_HELP)
+        .changed();
+    changed |= ui
         .checkbox(
             &mut s.drop_with_installed_load,
             "Caída de alimentadores con la carga capturada",
@@ -897,7 +901,7 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
                         .desired_width(120.0),
                 )
                 .changed();
-            changed |= number(ui, &mut area.m2, 1.0, 0.0, 1.0e6, " m²");
+            changed |= number(ui, &mut area.m2, 1.0, 0.1, 1.0e6, " m²");
             if ui
                 .small_button(icon::TRASH)
                 .on_hover_text("Quitar el área")
@@ -910,6 +914,14 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
             changed |= occupancy_combo(ui, ("area", k), &mut area.occupancy, true, &building);
         });
         ui.add_space(crate::theme::SP1);
+    }
+    if panel.areas.is_empty() {
+        changed |= ui
+            .checkbox(&mut panel.no_floor_area, "No atiende superficie de piso")
+            .on_hover_text(
+                "Alumbrado exterior, bombas, un tablero de equipo: la carga mínima por área de 220-12 no aplica y la memoria lo dice. Si capturas un área, el área manda.",
+            )
+            .changed();
     }
     if let Some(k) = remove {
         panel.areas.remove(k);
@@ -1933,6 +1945,15 @@ fn decisions(
         changed |= crate::widgets::combo(ui, ("nolineal", id), &mut ov.nonlinear, &NONLINEAR);
     })
     .on_hover_text(NONLINEAR_HELP);
+    property(ui, p, "Terminales", |ui| {
+        changed |= crate::widgets::combo(
+            ui,
+            ("terminales", id),
+            &mut ov.terminals_75c,
+            &crate::widgets::TERMINALS,
+        );
+    })
+    .on_hover_text(crate::widgets::TERMINALS_HELP);
     property(ui, p, "Otros portadores", |ui| {
         changed |= ui
             .add(egui::DragValue::new(&mut ov.other_current_carrying_conductors).range(0..=40))

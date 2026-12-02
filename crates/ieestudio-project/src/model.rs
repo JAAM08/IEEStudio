@@ -115,6 +115,12 @@ pub struct Settings {
     /// omisión; solo se escribe encendido.
     #[serde(skip_serializing_if = "is_no")]
     pub drop_with_installed_load: bool,
+    /// El equipo del proyecto (interruptores y aparatos) está marcado para
+    /// conductores de 75 °C: los circuitos de 100 A o menos usan la columna
+    /// de 75 °C (110-14(c)(1)(a)(4), decisión 0039). Apagado por omisión:
+    /// 60 °C. Solo se escribe encendido.
+    #[serde(skip_serializing_if = "is_no")]
+    pub terminals_75c: bool,
 }
 
 fn is_yes(value: &bool) -> bool {
@@ -174,6 +180,7 @@ impl Default for Settings {
             fault_study: true,
             minimum_lighting: MinimumLighting::EveryPanel,
             drop_with_installed_load: false,
+            terminals_75c: false,
         }
     }
 }
@@ -413,6 +420,12 @@ pub struct Panel {
     /// carga mínima de alumbrado (220-12). Las de sus subtableros se suman.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub areas: Vec<Area>,
+    /// El tablero no atiende superficie de piso (alumbrado exterior, bombas,
+    /// un tablero de equipo): la carga mínima por área de 220-12 no aplica.
+    /// Lo declara el usuario; sin esto, un tablero con alumbrado y sin área
+    /// queda «sin evaluar». Solo se escribe encendido.
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub no_floor_area: bool,
     /// Transformador entre el alimentador y el tablero. El alimentador es su
     /// primario; el tablero y sus circuitos quedan con la tensión del
     /// secundario.
@@ -646,6 +659,11 @@ pub struct Overrides {
     /// supone lineal (decisión 0030, T-6).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nonlinear: Option<bool>,
+    /// Terminales de este tramo (decisión 0039): `Some(true)` marcadas para
+    /// 75 °C, `Some(false)` la regla de 110-14(c) aunque el proyecto diga
+    /// 75 °C, `None` lo que diga el proyecto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminals_75c: Option<bool>,
     /// Otros conductores portadores de corriente en la misma canalización.
     pub other_current_carrying_conductors: u32,
     /// Interruptor fijado. El programa lo verifica, no lo cambia.

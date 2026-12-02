@@ -60,16 +60,19 @@ fn example_house_load_schedule() {
     // 7703.63 VA / (√3 · 220) = 20.22 A. Continuo: el alumbrado, 2000 de
     // 5666.67 VA del grupo: 3933.33 · 0.3529 = 1388.24 VA = 3.64 A. El
     // compresor es el motor mayor: 2640 / 381.05 = 6.93 A.
-    // Id = 1.25 · 3.64 + 16.57 + 0.25 · 6.93 = 22.86 A → 25 A, 10 AWG
-    // (12 AWG lleva 20 A a 60 °C).
+    // Id = 1.25 · 3.64 + 16.57 + 0.25 · 6.93 = 22.86 A balanceada.
+    // Fase más cargada (decisión 0038): la A, k = 3 · 3783.63 / 9436.97 =
+    // 1.2028 (la mínima de 220-12 no manda, r = 1). In = 20.22 · 1.2028 =
+    // 24.32 A; Id = 22.86 · 1.2028 = 27.50 A → 30 A, 10 AWG (30 A a 60 °C).
+    // Caída: 0.68 % · 1.2028 = 0.82 %.
     let feeder = panel.feeder.run.as_ref().unwrap();
-    close(feeder.nominal_a, 20.22);
-    close(feeder.design_a, 22.86);
-    close(feeder.breaker_a, 25.0);
+    close(feeder.nominal_a, 24.32);
+    close(feeder.design_a, 27.50);
+    close(feeder.breaker_a, 30.0);
     assert_eq!(feeder.size, Size::new("10"));
     assert_eq!(feeder.poles, 3);
     assert_eq!(feeder.current_carrying_conductors, 3);
-    close(feeder.drop_percent, 0.68);
+    close(feeder.drop_percent, 0.82);
     assert_eq!(feeder.conduit.as_ref().unwrap().metric_designator, 16);
     let load = panel
         .feeder
@@ -86,7 +89,7 @@ fn example_house_load_schedule() {
     close(run.breaker_a, 15.0);
     assert_eq!(run.size, Size::new("14"));
     close(run.drop_percent, 2.76);
-    close(run.cumulative_drop_percent, 2.76 + 0.68);
+    close(run.cumulative_drop_percent, 2.76 + 0.82);
     assert_eq!(c01.status, Status::Complies);
 
     // C-02: sube de 12 a 10 AWG por caída de tensión; la tierra sube con él.
@@ -186,6 +189,7 @@ fn industrial() -> Project {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: vec![],
             circuits: vec![],
@@ -209,6 +213,7 @@ fn industrial() -> Project {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: vec![],
             circuits: vec![Circuit {
@@ -410,11 +415,15 @@ fn every_run_carries_its_procedure() {
     let panel = &result.panels[0];
     for item in std::iter::once(&panel.feeder).chain(&panel.circuits) {
         let run = item.run.as_ref().unwrap();
-        // El alimentador empieza con su carga según el artículo 220.
+        // El alimentador empieza con su carga según el artículo 220 y, por
+        // su desbalance, lleva el paso de la fase más cargada (decisión 0038).
+        if item.id == panel.feeder.id {
+            assert!(run.steps.iter().any(|s| s.title == "Fase más cargada"));
+        }
         let steps: Vec<_> = run
             .steps
             .iter()
-            .filter(|s| !s.title.starts_with("Carga"))
+            .filter(|s| !s.title.starts_with("Carga") && s.title != "Fase más cargada")
             .collect();
         assert_eq!(steps.len(), 12, "{}", item.id);
         assert!(
@@ -567,6 +576,7 @@ fn motor_panel() -> Project {
                 ..Overrides::default()
             },
         },
+        no_floor_area: false,
         transformer: None,
         areas: vec![Area {
             description: "Nave".to_string(),

@@ -4,7 +4,8 @@
 //!
 //! Proyecto: tienda (Tabla 220-12, 33 VA/m²; Tabla 220-42, 100 %), 1F-3H
 //! 240/120 V. El tablero G (300 m²) alimenta al subtablero A, que tiene un
-//! circuito de alumbrado de 3,000 W con fp 1 y carga continua.
+//! circuito de alumbrado de 3,000 W a 240 V (fases balanceadas) con fp 1 y
+//! carga continua.
 
 use ieestudio_project::{calculate, MinimumLighting, PanelResult, Project, Status};
 
@@ -31,7 +32,7 @@ const PROJECT: &str = r#"{
       "feeder": { "length_m": 10.0, "demand": "Article220", "has_neutral": true, "overrides": {} },
       "circuits": [
         {
-          "id": "A-1", "name": "Alumbrado", "kind": "LineToNeutral", "phases": ["A"],
+          "id": "A-1", "name": "Alumbrado", "kind": "LineToLine", "phases": ["A", "B"],
           "load": { "power_w": 3000.0, "power_factor": 1.0, "continuous": true, "kind": "Lighting" },
           "length_m": 10.0, "has_neutral": true, "overrides": {}
         }

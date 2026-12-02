@@ -503,6 +503,7 @@ fn new_panel(id: &str) -> Panel {
             has_neutral: true,
             overrides: Overrides::default(),
         },
+        no_floor_area: false,
         transformer: None,
         areas: vec![],
         circuits: vec![],

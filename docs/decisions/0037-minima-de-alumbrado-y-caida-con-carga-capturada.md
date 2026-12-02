@@ -1,8 +1,8 @@
 # 0037. Carga mínima de alumbrado con el área total y caída con la carga capturada
 
-**Estado:** propuesta (1 de diciembre de 2026). La pidió el dueño del
-proyecto al calcular un caso real (Casa del Jubilado, Silao: 330 m², un
-tablero general y cinco subtableros); falta que la apruebe al revisar el PR.
+**Estado:** aceptada; implementada en el PR #35 (1 de diciembre de 2026). La
+pidió el dueño del proyecto al calcular un caso real (Casa del Jubilado,
+Silao: 330 m², un tablero general y cinco subtableros).
 
 ## Contexto
 

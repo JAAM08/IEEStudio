@@ -422,6 +422,14 @@ impl QuickView {
                 changed |= number(ui, &mut input.ambient_c, 0.5, -10.0, 80.0, " °C");
                 ui.end_row();
 
+                ui.label(muted("Terminales"))
+                    .on_hover_text(crate::widgets::TERMINALS_HELP);
+                changed |= ui
+                    .checkbox(&mut input.terminals_75c, "Marcadas para 75 °C")
+                    .on_hover_text(crate::widgets::TERMINALS_HELP)
+                    .changed();
+                ui.end_row();
+
                 ui.label(muted("Límite de caída"));
                 changed |= number(ui, &mut input.limit_percent, 0.05, 0.1, 20.0, " %");
                 ui.end_row();

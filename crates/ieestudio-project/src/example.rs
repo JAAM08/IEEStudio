@@ -126,6 +126,7 @@ pub fn house() -> Project {
                     ..Overrides::default()
                 },
             },
+            no_floor_area: false,
             transformer: None,
             areas: vec![Area {
                 description: "Planta baja y planta alta".to_string(),

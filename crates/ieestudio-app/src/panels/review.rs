@@ -251,7 +251,7 @@ fn content(
     }
 
     if !result.verdict.out_of_scope.is_empty() {
-        crate::widgets::section(ui, p, "Fuera de alcance · se resuelve con otro estudio");
+        crate::widgets::section(ui, p, "Fuera de alcance y criterios del proyecto");
         for o in &result.verdict.out_of_scope {
             ui.label(RichText::new(format!("{} {}", icon::INFO, o.label())));
             ui.label(

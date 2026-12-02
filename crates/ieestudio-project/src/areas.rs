@@ -70,6 +70,16 @@ pub fn distribute(project: &Project, panel: usize) -> Result<Distribution, Strin
     if parent.areas.is_empty() {
         return Err(format!("el {} no tiene área que repartir", parent.name));
     }
+    if let Some(a) = parent
+        .areas
+        .iter()
+        .find(|a| !(a.m2.is_finite() && a.m2 > 0.0))
+    {
+        return Err(format!(
+            "la superficie «{}» no es válida: debe ser mayor que 0 m²",
+            a.description.trim()
+        ));
+    }
     let children: Vec<usize> = project
         .panels
         .iter()
@@ -82,6 +92,10 @@ pub fn distribute(project: &Project, panel: usize) -> Result<Distribution, Strin
     }
     let mut shares = vec![(panel, own_lighting_va(parent)?)];
     for &child in &children {
+        // Un subtablero que no atiende superficie de piso no recibe área.
+        if project.panels[child].no_floor_area {
+            continue;
+        }
         let branch = subtree(project, child);
         if let Some(&with_area) = branch
             .iter()
@@ -217,6 +231,24 @@ mod tests {
         p.panels[1].circuits[0].load.power_w = None;
         let e = distribute(&p, 0).unwrap_err();
         assert!(e.contains("falta la potencia"), "{e}");
+    }
+
+    #[test]
+    fn skips_a_subpanel_without_floor_area() {
+        let mut p = project();
+        p.panels[2].no_floor_area = true;
+        let d = distribute(&p, 0).unwrap();
+        // Todo el alumbrado que cuenta es el de A: se lleva los 330 m².
+        assert_eq!(d.areas.len(), 2);
+        assert!((d.areas[1].1[0].m2 - 330.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn refuses_an_invalid_area() {
+        let mut p = project();
+        p.panels[0].areas[0].m2 = 0.0;
+        let e = distribute(&p, 0).unwrap_err();
+        assert!(e.contains("no es válida"), "{e}");
     }
 
     #[test]

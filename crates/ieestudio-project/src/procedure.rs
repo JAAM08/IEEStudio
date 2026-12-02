@@ -155,6 +155,8 @@ pub(crate) struct ConductorData<'a> {
     /// Menor calibre que cumple ampacidad y protección, si se conoce.
     pub minimum_size: Option<&'a Size>,
     pub grounding: Option<(&'a Size, Material)>,
+    /// El usuario declaró terminales marcadas para 75 °C (decisión 0039).
+    pub terminals_75c: bool,
 }
 
 /// Corriente de diseño, interruptor, ampacidad, verificación y puesta a tierra.
@@ -244,7 +246,14 @@ pub(crate) fn conductor_steps(d: &ConductorData) -> Vec<Step> {
             c.terminal_rating.celsius(),
             plain(c.terminal_ampacity_a),
             c.allowable_ampacity_a
-        )),
+        ) + if d.terminals_75c
+            && c.terminal_rating == ieestudio_core::TempRating::C75
+            && d.breaker_a <= d.profile.parameters.terminal_60c_limit_a
+        {
+            " Terminales de 75 °C declaradas por el usuario (110-14(c)(1)(a)(4)): el interruptor y el equipo de los dos extremos deben estar marcados para conductores de 75 °C; verifícalo en su placa."
+        } else {
+            ""
+        }),
         references: r(&[
             Rule::Ampacity,
             Rule::TemperatureCorrection,
