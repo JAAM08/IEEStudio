@@ -66,6 +66,9 @@ pub fn set_load_kind(load: &mut Load, kind: LoadKind) {
                 motor_type: Default::default(),
                 nameplate_a: None,
                 service_factor_marked: false,
+                running_a: None,
+                running_source: String::new(),
+                running_w: None,
             });
         }
         LoadKind::AirConditioning if load.compressor.is_none() => {

@@ -105,7 +105,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "proyecto_ejemplo",
-            "description": "Devuelve un proyecto de ejemplo (casa habitación) en el formato .iees, para conocer la estructura: fuente, tableros, alimentadores, áreas y circuitos con sus cargas. Un tablero puede llevar `catalog` [{name, watts, kind}] y sus circuitos `pieces` [{item, count}]: la potencia del circuito es entonces la suma de sus piezas.",
+            "description": "Devuelve un proyecto de ejemplo (casa habitación) en el formato .iees, para conocer la estructura: fuente, tableros, alimentadores, áreas y circuitos con sus cargas. Un tablero puede llevar `catalog` [{name, watts, kind}] y sus circuitos `pieces` [{item, count}]: la potencia del circuito es entonces la suma de sus piezas. Un motor puede llevar `running_a` o `running_w` y `running_source`: la caída se calcula con esa corriente de operación; el conductor y la protección, con la de tabla.",
             "inputSchema": {"type": "object", "properties": {}}
         },
         {

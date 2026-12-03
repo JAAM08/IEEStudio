@@ -874,6 +874,18 @@ pub struct MotorLoad {
     /// o menos: el relevador puede ajustarse al 125 % en lugar del 115 %.
     #[serde(default)]
     pub service_factor_marked: bool,
+    /// Corriente de operación, de una ficha técnica o un catálogo, para la
+    /// caída de tensión (decisión 0044). El conductor y la protección se
+    /// calculan siempre con la de tabla (430-6(a)(1)).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_a: Option<f64>,
+    /// Potencia eléctrica de entrada en W, si no se tiene la corriente: la
+    /// corriente de operación sale con la tensión y el factor de potencia.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub running_w: Option<f64>,
+    /// De dónde sale el dato de operación: «ficha técnica de la bomba».
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub running_source: String,
 }
 
 /// Datos de placa de un motocompresor o de su equipo (artículo 440). Basta

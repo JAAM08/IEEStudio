@@ -70,6 +70,9 @@ pub enum Outcome {
     Incomplete,
     /// Un dato inconsistente impide evaluar.
     Invalid,
+    /// Se completa en obra con la placa del equipo instalado (decisión
+    /// 0044): sigue pendiente, pero se dice aparte.
+    OnSite,
 }
 
 impl From<Status> for Outcome {
@@ -123,6 +126,10 @@ pub struct Verdict {
     pub failed_checks: usize,
     /// Verificaciones sin evaluar o no concluyentes.
     pub pending_checks: usize,
+    /// Verificaciones que se completan en obra (decisión 0044): el
+    /// relevador de sobrecarga sin la placa del motor. No cuentan en
+    /// `pending_checks`, pero el dictamen no es conforme mientras falten.
+    pub on_site_checks: usize,
     /// Tramos y verificaciones que no se evaluaron por un dato inválido.
     pub invalid_data: usize,
     /// De los tramos sin calcular, los que son por un dato inválido.
@@ -143,12 +150,13 @@ impl Verdict {
         invalid_runs: usize,
         checks: impl IntoIterator<Item = Outcome>,
     ) -> Self {
-        let (mut failed, mut pending, mut invalid) = (0, 0, invalid_runs);
+        let (mut failed, mut pending, mut invalid, mut on_site) = (0, 0, invalid_runs, 0);
         for outcome in checks {
             match outcome {
                 Outcome::Fails => failed += 1,
                 Outcome::Incomplete => pending += 1,
                 Outcome::Invalid => invalid += 1,
+                Outcome::OnSite => on_site += 1,
                 Outcome::Complies => {}
             }
         }
@@ -161,7 +169,7 @@ impl Verdict {
             Compliance::DoesNotConform
         } else if invalid > 0 {
             Compliance::InvalidData
-        } else if pending > 0 || calculation == Calculation::Incomplete {
+        } else if pending > 0 || on_site > 0 || calculation == Calculation::Incomplete {
             Compliance::Incomplete
         } else {
             Compliance::Conforms
@@ -173,6 +181,7 @@ impl Verdict {
             uncalculated,
             failed_checks: failed,
             pending_checks: pending,
+            on_site_checks: on_site,
             invalid_data: invalid,
             invalid_runs,
             out_of_scope: Vec::new(),
@@ -361,7 +370,7 @@ impl Verdict {
     /// Tramos sin calcular y verificaciones sin evaluar, sin los de dato
     /// inválido.
     fn incomplete(&self) -> usize {
-        self.uncalculated - self.invalid_runs + self.pending_checks
+        self.uncalculated - self.invalid_runs + self.pending_checks + self.on_site_checks
     }
 
     /// `2 tramos sin calcular`, `3 verificaciones sin evaluar o no concluyentes`.
@@ -383,6 +392,16 @@ impl Verdict {
                 } else {
                     "concluyentes"
                 }
+            ));
+        }
+        if self.on_site_checks > 0 {
+            parts.push(format!(
+                "{} con la placa del equipo instalado",
+                count(
+                    self.on_site_checks,
+                    "ajuste que se hace en obra",
+                    "ajustes que se hacen en obra"
+                )
             ));
         }
         parts

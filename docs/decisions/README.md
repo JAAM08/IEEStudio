@@ -49,6 +49,7 @@ nueva que la sustituye y se marca la anterior como «Sustituida por».
 | 0041 | [Memoria más profesional: portada, índice, membrete e imágenes](0041-memoria-profesional.md) | Propuesta |
 | 0042 | [Cuadro de cargas con catálogo por tablero](0042-cuadro-de-cargas-con-catalogo.md) | Propuesta |
 | 0043 | [Unifilar en hoja de papel, textos sin cortar y DXF R2010 con bloques](0043-unifilar-hoja-y-bloques.md) | Propuesta |
+| 0044 | [Motores sin placa: caída con la corriente de operación y relevador como ajuste en obra](0044-motores-sin-placa.md) | Propuesta |
 
 El estado del proyecto y lo pendiente están en `../roadmap.md`. Las auditorías del
 PR #11 están en `../auditoria-modelo-y-falla.md` (Opus) y

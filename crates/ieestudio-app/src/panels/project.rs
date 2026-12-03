@@ -237,10 +237,17 @@ fn summary_tiles(p: &Palette, doc: &Doc) -> Vec<Tile> {
         Tile {
             label: "Verificación".into(),
             value: verdict.into(),
-            detail: format!(
-                "{} no cumplen · {} sin evaluar",
-                v.failed_checks, v.pending_checks
-            ),
+            detail: if v.on_site_checks > 0 {
+                format!(
+                    "{} no cumplen · {} sin evaluar · {} en obra",
+                    v.failed_checks, v.pending_checks, v.on_site_checks
+                )
+            } else {
+                format!(
+                    "{} no cumplen · {} sin evaluar",
+                    v.failed_checks, v.pending_checks
+                )
+            },
             color,
         },
         Tile {

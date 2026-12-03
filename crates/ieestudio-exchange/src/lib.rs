@@ -796,6 +796,9 @@ fn apply_row(
                 motor_type: Default::default(),
                 nameplate_a: None,
                 service_factor_marked: false,
+                running_a: None,
+                running_source: String::new(),
+                running_w: None,
             });
             if !hp.is_empty() {
                 motor.hp = hp.to_string();
