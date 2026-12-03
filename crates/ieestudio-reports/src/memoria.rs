@@ -432,9 +432,20 @@ pub(crate) fn project_source(project: &Project, result: &ProjectResult) -> (Stri
             }
         )
     } else {
+        // Un tramo que no cumple puede tener además verificaciones sin
+        // evaluar: el dictamen las cuenta y aquí se dice que existen.
+        let pending_checks = result.verdict.pending_checks;
+        let pending = match (result.not_evaluated, pending_checks) {
+            (0, 0) => "ninguno queda pendiente de un dato".to_string(),
+            (0, n) => format!(
+                "ninguno queda pendiente por completo, pero {n} {} sin evaluar por falta de un dato",
+                if n == 1 { "verificación queda" } else { "verificaciones quedan" }
+            ),
+            (t, _) => format!("{t} quedan pendientes de un dato"),
+        };
         format!(
-            "De los {calculated} tramos calculados, {} cumplen con la {}; {} no cumplen y {} quedan pendientes de un dato. Las observaciones siguientes dicen qué hay que corregir o completar.",
-            result.complies, profile.document.code, result.fails, result.not_evaluated
+            "De los {calculated} tramos calculados, {} cumplen con la {}; {} no cumplen y {pending}. Las observaciones siguientes dicen qué hay que corregir o completar.",
+            result.complies, profile.document.code, result.fails
         )
     };
     para(&mut out, &conclusion);

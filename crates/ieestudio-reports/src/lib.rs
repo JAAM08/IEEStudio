@@ -69,6 +69,9 @@ pub(crate) const PREAMBLE: &str = r##"
 )
 #set text(font: "IBM Plex Sans", size: 9.5pt, fill: tinta, lang: "es")
 #set par(leading: 0.6em, justify: true)
+// En las tablas el texto va alineado a la izquierda: justificado, una
+// columna angosta abre huecos entre palabras.
+#show table.cell: set par(justify: false)
 #set heading(numbering: "1.1.")
 #show heading.where(level: 1): it => block(above: 1.8em, below: 0.9em, width: 100%, {
   text(14pt, font: "IBM Plex Sans SmBld", fill: azul, it)
@@ -283,7 +286,7 @@ pub(crate) fn issue_heading(kind: ieestudio_project::fault::IssueKind) -> &'stat
 
 /// Cálculo, verificación normativa y aprobación profesional, en tres filas.
 pub(crate) fn verdict_table(out: &mut String, verdict: &Verdict, code: &str) {
-    out.push_str("#table(columns: (4.2cm, 2.6cm, 1fr), stroke: (x, y) => (bottom: 0.5pt + linea), inset: (x: 0pt, y: 5pt),\n");
+    out.push_str("#table(columns: (4.2cm, 3.4cm, 1fr), column-gutter: 6pt, stroke: (x, y) => (bottom: 0.5pt + linea), inset: (x: 0pt, y: 5pt), align: left,\n");
     for (level, status, detail) in verdict.lines(code) {
         let state = match status {
             Status::Complies => "Cumple",

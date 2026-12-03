@@ -19,7 +19,8 @@ Uso:
                                        exporta el diagrama unifilar a DXF R2010 con
                                        bloques; --r12 lo escribe en el formato anterior
   ieestudio excel <archivo.iees> [salida.xlsx]
-                                       exporta tableros, cuadro de cargas y resultados
+                                       cuadro de cargas de entrega (resumen y una hoja
+                                       por tablero) y las hojas de captura y resultados
   ieestudio importar <archivo.iees> <libro.xlsx>
                                        agrega o actualiza tableros y circuitos desde
                                        Excel y guarda el proyecto
