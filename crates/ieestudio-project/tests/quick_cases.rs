@@ -188,6 +188,9 @@ fn quick_motor_follows_article_430() {
             motor_type: Default::default(),
             nameplate_a: Some(40.0),
             service_factor_marked: true,
+            running_a: None,
+            running_source: String::new(),
+            running_w: None,
         }),
         ..QuickInput::default()
     };

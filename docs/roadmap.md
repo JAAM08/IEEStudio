@@ -187,6 +187,9 @@
   90 × 60, 120 × 90, A1, A0) con marco y cajetín «sin escala»; cajetín y
   nombres en varios renglones; DXF R2010 con bloques y atributos (R12 sigue
   con `--r12`).
+- Motores sin placa (decisión 0044): caída con la corriente de operación de
+  una ficha técnica (corriente o watts) y relevador de sobrecarga como
+  ajuste en obra, contado aparte en el dictamen.
 
 ## Pendiente, en orden
 

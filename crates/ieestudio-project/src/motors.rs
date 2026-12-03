@@ -33,7 +33,77 @@ pub(crate) struct MotorCircuit {
     pub ampacity_rules: Vec<Rule>,
     /// Descripción corta: «motor de 10 hp», «compresor de 16.7 A».
     pub label: String,
+    /// Corriente de operación para la caída de tensión (decisión 0044), si
+    /// se dio, con de dónde salió.
+    pub running: Option<Running>,
 }
+
+/// Corriente de operación de un motor para la caída de tensión.
+#[derive(Debug, Clone)]
+pub(crate) struct Running {
+    pub current_a: f64,
+    /// Para el procedimiento: «6.50 A de operación (ficha técnica)».
+    pub note: String,
+}
+
+/// La corriente de operación de un motor, de su corriente o de su potencia
+/// de entrada. Un dato no positivo es inválido; ninguno, `None`.
+pub(crate) fn running_current(
+    data: &MotorLoad,
+    volts: f64,
+    kind: CircuitKind,
+    power_factor: f64,
+) -> Result<Option<Running>, Error> {
+    let source = if data.running_source.trim().is_empty() {
+        "dato del fabricante".to_string()
+    } else {
+        data.running_source.trim().to_string()
+    };
+    match (data.running_a, data.running_w) {
+        (Some(a), _) => {
+            if !(a.is_finite() && a > 0.0) {
+                return Err(Error::InvalidInput(
+                    "la corriente de operación del motor debe ser mayor que cero".into(),
+                ));
+            }
+            Ok(Some(Running {
+                current_a: a,
+                note: format!("{} A de operación ({source})", plain(a)),
+            }))
+        }
+        (None, Some(w)) => {
+            if !(w.is_finite() && w > 0.0) {
+                return Err(Error::InvalidInput(
+                    "la potencia de entrada del motor debe ser mayor que cero".into(),
+                ));
+            }
+            ieestudio_core::validation::power_factor(power_factor)?;
+            let current = w / (volts * multiplier(kind) * power_factor);
+            let root = if kind == CircuitKind::ThreePhase {
+                "√3 · "
+            } else {
+                ""
+            };
+            Ok(Some(Running {
+                current_a: current,
+                note: format!(
+                    "{} W de entrada ({source}): I = {} / ({root}{} · {}) = {current:.2} A",
+                    plain(w),
+                    plain(w),
+                    plain(volts),
+                    plain(power_factor)
+                ),
+            }))
+        }
+        (None, None) => Ok(None),
+    }
+}
+
+/// Nombre de la verificación del relevador de sobrecarga.
+pub const OVERLOAD_AT_SITE: &str = "Sobrecarga";
+/// Principio del detalle de una verificación que se completa en obra: el
+/// dato (la placa del equipo instalado) no existe aún al proyectar.
+pub const ON_SITE: &str = "ajuste en obra";
 
 fn multiplier(kind: CircuitKind) -> f64 {
     match kind {
@@ -107,14 +177,17 @@ fn motor(
     circuit: &Circuit,
 ) -> Result<MotorCircuit, Error> {
     let data = circuit.load.motor.as_ref().expect("se revisó antes");
-    motor_parts(
+    let mut parts = motor_parts(
         profile,
         settings.include_iec_ratings,
         circuit.kind,
         system,
         data,
         circuit.overrides.breaker_a,
-    )
+    )?;
+    let volts = circuit.kind.reference_voltage(system)?;
+    parts.running = running_current(data, volts, circuit.kind, circuit.load.power_factor)?;
+    Ok(parts)
 }
 
 /// Corriente, diseño, interruptor y sobrecarga de un motor conectado como
@@ -244,13 +317,37 @@ pub(crate) fn motor_parts(
                 &[Rule::MotorOverload],
             ));
         }
-        _ => checks.push(check(
-            "Sobrecarga",
-            Status::NotEvaluated,
-            "falta la corriente de placa del motor para ajustar el relevador de sobrecarga".into(),
-            profile,
-            &[Rule::MotorOverload],
-        )),
+        // Sin la placa (proyecto nuevo, equipo sin elegir) el relevador se
+        // ajusta en obra: queda pendiente, dicho como indicación y no como un
+        // dato olvidado (decisión 0044).
+        _ => {
+            let marked = profile.parameters.motor_overload_factor_marked * 100.0;
+            let other = profile.parameters.motor_overload_factor_other * 100.0;
+            steps.push(Step {
+                title: "Relevador de sobrecarga".into(),
+                formula: Some("Ajuste máximo = factor · I de placa".into()),
+                substitution: format!(
+                    "Se ajusta en obra con la corriente de placa del motor instalado: hasta {} % de ella",
+                    plain(other)
+                ),
+                note: Some(format!(
+                    "{} % si el motor marca factor de servicio de 1.15 o más, o elevación de temperatura de 40 °C o menos.",
+                    plain(marked)
+                )),
+                references: r(&[Rule::MotorOverload]),
+            });
+            checks.push(check(
+                OVERLOAD_AT_SITE,
+                Status::NotEvaluated,
+                format!(
+                    "{ON_SITE}: el relevador se ajusta con la corriente de placa del motor instalado, hasta {} % de ella ({} % con factor de servicio de 1.15 o más)",
+                    plain(other),
+                    plain(marked)
+                ),
+                profile,
+                &[Rule::MotorOverload],
+            ))
+        }
     }
 
     Ok(MotorCircuit {
@@ -262,6 +359,7 @@ pub(crate) fn motor_parts(
         checks,
         ampacity_rules: vec![Rule::MotorFullLoadCurrent, Rule::MotorBranchConductor],
         label: format!("motor de {hp} hp"),
+        running: None,
     })
 }
 
@@ -427,5 +525,6 @@ fn compressor(
             Rule::EquipmentNameplate,
         ],
         label: format!("compresor de {} A", plain(branch.basis_a)),
+        running: None,
     })
 }

@@ -31,5 +31,5 @@ pub use model::{
     Mounting, Overrides, Panel, Phase, Pieces, Project, ProjectInfo, ReportImage, Settings,
     SheetSize, Source, SourceFault, Substation, Transformer, FORMAT_VERSION, MAX_IMAGE_BYTES,
 };
-pub use motors::hp_label;
+pub use motors::{hp_label, ON_SITE};
 pub use procedure::{insulation_name, material_name, plain, size_label, Step};

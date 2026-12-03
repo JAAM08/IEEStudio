@@ -435,7 +435,23 @@ pub(crate) fn project_source(project: &Project, result: &ProjectResult) -> (Stri
         // Un tramo que no cumple puede tener además verificaciones sin
         // evaluar: el dictamen las cuenta y aquí se dice que existen.
         let pending_checks = result.verdict.pending_checks;
-        let pending = match (result.not_evaluated, pending_checks) {
+        let on_site = result.verdict.on_site_checks;
+        // Tramos que solo esperan un ajuste en obra: no les falta un dato.
+        let on_site_runs = result
+            .panels
+            .iter()
+            .flat_map(panel_runs)
+            .filter(|(_, item)| {
+                item.status == Status::NotEvaluated
+                    && item.run.is_some()
+                    && item
+                        .checks
+                        .iter()
+                        .filter(|c| c.status != Status::Complies)
+                        .all(|c| c.is_on_site())
+            })
+            .count();
+        let mut pending = match (result.not_evaluated - on_site_runs, pending_checks) {
             (0, 0) => "ninguno queda pendiente de un dato".to_string(),
             (0, n) => format!(
                 "ninguno queda pendiente por completo, pero {n} {} sin evaluar por falta de un dato",
@@ -443,9 +459,24 @@ pub(crate) fn project_source(project: &Project, result: &ProjectResult) -> (Stri
             ),
             (t, _) => format!("{t} quedan pendientes de un dato"),
         };
+        if on_site > 0 {
+            pending.push_str(&format!(
+                "; {} con la placa del equipo instalado",
+                if on_site == 1 {
+                    "1 ajuste se hace en obra".to_string()
+                } else {
+                    format!("{on_site} ajustes se hacen en obra")
+                }
+            ));
+        }
+        let fails = match result.fails {
+            0 => "ninguno incumple".to_string(),
+            1 => "1 no cumple".to_string(),
+            n => format!("{n} no cumplen"),
+        };
         format!(
-            "De los {calculated} tramos calculados, {} cumplen con la {}; {} no cumplen y {pending}. Las observaciones siguientes dicen qué hay que corregir o completar.",
-            result.complies, profile.document.code, result.fails
+            "De los {calculated} tramos calculados, {} cumplen con la {}; {fails} y {pending}. Las observaciones siguientes dicen qué hay que corregir o completar.",
+            result.complies, profile.document.code
         )
     };
     para(&mut out, &conclusion);
@@ -974,11 +1005,23 @@ fn observations(result: &ProjectResult) -> Vec<String> {
                     _ => format!("{id} {}", item.name),
                 };
                 let cite = cite_all(&check.references).map_or(String::new(), |c| format!(" ({c})"));
+                // Lo que se ajusta en obra se dice como indicación de obra,
+                // no como un dato que falta (decisión 0044).
+                let (label, detail) = if check.is_on_site() {
+                    let detail = check
+                        .detail
+                        .strip_prefix(ieestudio_project::ON_SITE)
+                        .unwrap_or(&check.detail)
+                        .trim_start_matches([':', ' ']);
+                    ("Ajuste en obra", capitalize(detail))
+                } else {
+                    (check.status.label(), check.detail.clone())
+                };
                 notes.push(format!(
                     "- #estado({}) #h(4pt) *#{};* — #{};",
-                    q(check.status.label()),
+                    q(label),
                     q(&format!("{who}, {}", check.name.to_lowercase())),
-                    q(&format!("{}{cite}.", check.detail.trim_end_matches('.')))
+                    q(&format!("{}{cite}.", detail.trim_end_matches('.')))
                 ));
             }
         }

@@ -1301,6 +1301,9 @@ fn circuit_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: usize, c: us
                 "No se captura: sale de la corriente del equipo, la de tabla del motor o la de placa del compresor.",
             );
         });
+        if let (LoadKind::Motor, Some(motor)) = (circuit.load.kind, circuit.load.motor.as_mut()) {
+            changed |= motor_running_inputs(ui, p, motor);
+        }
     } else {
         if !catalog.is_empty() {
             section(ui, p, "Piezas del catálogo");
@@ -1874,6 +1877,43 @@ fn motor_inputs(
         )
         .on_hover_text("El relevador de sobrecarga puede ajustarse al 125 % en lugar del 115 %.")
         .changed();
+
+    changed
+}
+
+/// Dato de operación de un motor para la caída de tensión (decisión 0044).
+fn motor_running_inputs(ui: &mut egui::Ui, p: &Palette, motor: &mut MotorLoad) -> bool {
+    let mut changed = false;
+    // Dato de operación para la caída (decisión 0044): sin placa, de una
+    // ficha técnica o un catálogo.
+    section(ui, p, "Operación (para la caída de tensión)");
+    ui.label(
+        muted(
+            p,
+            "Opcional. Si conoces la corriente o los watts que consume el equipo (ficha técnica, catálogo), la caída se calcula con eso; si no, con la corriente de la tabla. El conductor y la protección siempre usan la de la tabla.",
+        )
+        .size(crate::theme::FOOT),
+    );
+    property(ui, p, "Corriente", |ui| {
+        changed |= optional_number(ui, &mut motor.running_a, " A");
+    });
+    if motor.running_a.is_none() {
+        property(ui, p, "o potencia", |ui| {
+            changed |= optional_number(ui, &mut motor.running_w, " W");
+        })
+        .on_hover_text("Potencia eléctrica que toma el motor: la corriente sale con la tensión y el factor de potencia del circuito.");
+    }
+    if motor.running_a.is_some() || motor.running_w.is_some() {
+        property(ui, p, "De dónde sale", |ui| {
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(&mut motor.running_source)
+                        .hint_text("Ficha técnica de la bomba")
+                        .desired_width(f32::INFINITY),
+                )
+                .changed();
+        });
+    }
     changed
 }
 

@@ -426,7 +426,13 @@ fn every_run_carries_its_procedure() {
         let steps: Vec<_> = run
             .steps
             .iter()
-            .filter(|s| !s.title.starts_with("Carga") && s.title != "Fase más cargada")
+            // El relevador de sobrecarga de un motor va aparte: con la placa
+            // se calcula y sin ella se dice cómo se ajusta en obra (0044).
+            .filter(|s| {
+                !s.title.starts_with("Carga")
+                    && s.title != "Fase más cargada"
+                    && s.title != "Relevador de sobrecarga"
+            })
             .collect();
         assert_eq!(steps.len(), 12, "{}", item.id);
         assert!(
@@ -462,13 +468,14 @@ fn verdict_keeps_three_levels_apart() {
     assert_eq!(house.compliance, Compliance::DoesNotConform);
     assert!(!house.professionally_approved);
 
-    // Sin C-04 nada incumple, pero la bomba sigue sin evaluar: el proyecto
-    // no puede declararse conforme.
+    // Sin C-04 nada incumple, pero el relevador de la bomba se ajusta en
+    // obra: el proyecto no puede declararse conforme (decisión 0044).
     let mut project = example::house();
     project.panels[0].circuits.retain(|c| c.id != "C-04");
     let pending = calculate(&project).unwrap().verdict;
     assert_eq!(pending.compliance, Compliance::Incomplete);
-    assert_eq!(pending.pending_checks, 1);
+    assert_eq!(pending.pending_checks, 0);
+    assert_eq!(pending.on_site_checks, 1);
 
     // Con la corriente de placa de la bomba todo cumple, pero la aprobación
     // sigue pendiente.
@@ -517,6 +524,9 @@ fn motor_circuit(id: &str, hp: &str, length_m: f64) -> Circuit {
                 motor_type: Default::default(),
                 nameplate_a: Some(26.0),
                 service_factor_marked: true,
+                running_a: None,
+                running_source: String::new(),
+                running_w: None,
             }),
             compressor: None,
             confirmed_general: false,

@@ -101,3 +101,15 @@ fn el_procedimiento_completo_es_un_anexo_opcional() {
     let long = compose_project(&full, &result).unwrap().page_count();
     assert!(long > short, "{long} ≤ {short}");
 }
+
+/// El relevador de un motor sin placa va como ajuste en obra, no como un
+/// dato que falta (decisión 0044).
+#[test]
+fn el_relevador_sin_placa_es_un_ajuste_en_obra() {
+    let project = example::house();
+    let result = calculate(&project).unwrap();
+    let source = project_source(&project, &result);
+    assert!(source.contains("Ajuste en obra"));
+    assert!(source.contains("se hace en obra"));
+    assert!(!source.contains("falta la corriente de placa"));
+}

@@ -90,6 +90,9 @@ pub fn house() -> Project {
         motor_type: Default::default(),
         nameplate_a: None,
         service_factor_marked: false,
+        running_a: None,
+        running_source: String::new(),
+        running_w: None,
     });
     Project {
         format_version: FORMAT_VERSION,

@@ -58,6 +58,12 @@ pub struct Check {
 const SHARED_RACEWAY: &str = "la tubería es compartida";
 
 impl Check {
+    /// Se completa en obra con la placa del equipo instalado (decisión
+    /// 0044): sigue pendiente, pero no es un dato que se olvidó capturar.
+    pub fn is_on_site(&self) -> bool {
+        self.status == Status::NotEvaluated && self.detail.starts_with(crate::motors::ON_SITE)
+    }
+
     /// La ocupación quedó sin evaluar porque la tubería es compartida con
     /// conductores de otros circuitos (decisión 0035). Cambiar el calibre del
     /// tramo no la resuelve.
@@ -497,17 +503,32 @@ pub(crate) fn phase_step(
     }
 }
 
-/// Corriente para la caída de tensión de un alimentador cuando la carga
-/// mínima de 220-12 rebasa la capturada (decisión 0037).
-#[derive(Debug, Clone, Copy)]
+/// Corriente para la caída de tensión distinta de la de dimensionamiento:
+/// sin la mínima de 220-12 (decisión 0037) o con la corriente de operación
+/// de los motores (decisión 0044).
+#[derive(Debug, Clone)]
 struct DropCurrent {
-    /// Fracción de la corriente nominal: carga calculada sin la mínima por
-    /// área entre la carga calculada con ella.
+    /// Fracción de la corriente nominal con que se calcula la caída.
     ratio: f64,
-    /// Carga calculada sin la mínima, en VA, para el procedimiento.
-    installed_va: f64,
-    /// Carga calculada con la mínima, en VA.
-    demanded_va: f64,
+    /// Sin la mínima por área de 220-12 (decisión 0037): la carga calculada
+    /// sin ella y con ella, en VA.
+    area: Option<(f64, f64)>,
+    /// Motores con corriente de operación (decisión 0044): lo que se
+    /// descuenta de la carga calculada, en VA, o la nota del circuito.
+    running: Option<RunningDrop>,
+}
+
+#[derive(Debug, Clone)]
+enum RunningDrop {
+    /// Un alimentador: VA que se descuentan y la carga calculada.
+    Feeder { less_va: f64, demanded_va: f64 },
+    /// El circuito del motor: corriente de operación, la de tabla y de
+    /// dónde sale.
+    Circuit {
+        running_a: f64,
+        table_a: f64,
+        note: String,
+    },
 }
 
 pub(crate) fn poles(kind: CircuitKind) -> u32 {
@@ -844,7 +865,7 @@ fn size_run_n(
         && spec.kind == CircuitKind::LineToLine
         && has_neutral;
     let loop_factor = |k: f64| if split_neutral { 3.0 * k - 2.0 } else { k };
-    let drop_current_a = match (spec.drop_current, spec.phase_factor) {
+    let drop_current_a = match (&spec.drop_current, spec.phase_factor) {
         (Some(d), f) => balanced_a * d.ratio * loop_factor(f.map_or(1.0, |f| f.phase_k)),
         (None, Some(f)) => balanced_a * loop_factor(f.k),
         (None, None) => nominal_a,
@@ -1149,7 +1170,7 @@ fn size_run_n(
             });
         }
     }
-    if let Some(d) = spec.drop_current {
+    if let Some(d) = &spec.drop_current {
         if let Some(step) = drop_procedure
             .iter_mut()
             .find(|s| s.title == "Caída de tensión")
@@ -1167,18 +1188,75 @@ fn size_run_n(
             } else {
                 String::new()
             };
-            let note = format!(
-                "I = {:.2} A × {} VA / {} VA{phase} = {:.2} A: corriente de la carga conectada, sin lo que agrega la mínima por área de 220-12. La mínima sí dimensiona el conductor y la protección (criterio del proyecto).",
-                balanced_a,
-                crate::procedure::plain(d.installed_va.round()),
-                crate::procedure::plain(d.demanded_va.round()),
-                drop_current_a
-            );
+            let plain = |v: f64| crate::procedure::plain(v.round());
+            let note = match (&d.area, &d.running) {
+                (
+                    _,
+                    Some(RunningDrop::Circuit {
+                        running_a,
+                        table_a,
+                        note,
+                    }),
+                ) => {
+                    step.references
+                        .push(profile.reference(Rule::MotorFullLoadCurrent));
+                    format!(
+                        "I = {:.2} A: corriente de operación del motor, {note}. El conductor y la protección se dimensionan con los {:.2} A de la tabla ({}).",
+                        running_a,
+                        table_a,
+                        profile.clause(Rule::MotorFullLoadCurrent)
+                    )
+                }
+                (area, running) => {
+                    let base = area.map_or(
+                        match running {
+                            Some(RunningDrop::Feeder { demanded_va, .. }) => *demanded_va,
+                            _ => 0.0,
+                        },
+                        |(installed, _)| installed,
+                    );
+                    let demanded = area.map_or(
+                        match running {
+                            Some(RunningDrop::Feeder { demanded_va, .. }) => *demanded_va,
+                            _ => 0.0,
+                        },
+                        |(_, demanded)| demanded,
+                    );
+                    let less = match running {
+                        Some(RunningDrop::Feeder { less_va, .. }) => *less_va,
+                        _ => 0.0,
+                    };
+                    let numerator = if less.abs() > 1e-9 {
+                        format!("({} − {}) VA", plain(base), plain(less))
+                    } else {
+                        format!("{} VA", plain(base))
+                    };
+                    let mut why = Vec::new();
+                    if area.is_some() {
+                        step.references.push(profile.reference(Rule::LightingLoad));
+                        why.push("sin lo que agrega la mínima por área de 220-12; la mínima sí dimensiona el conductor y la protección (criterio del proyecto)".to_string());
+                    }
+                    if less.abs() > 1e-9 {
+                        step.references
+                            .push(profile.reference(Rule::MotorFullLoadCurrent));
+                        why.push(format!(
+                            "los motores con dato de operación cuentan con su corriente de operación y no con la de tabla ({} VA menos); su conductor y su protección siguen con la de tabla",
+                            plain(less)
+                        ));
+                    }
+                    format!(
+                        "I = {:.2} A × {numerator} / {} VA{phase} = {:.2} A: {}.",
+                        balanced_a,
+                        plain(demanded),
+                        drop_current_a,
+                        why.join("; ")
+                    )
+                }
+            };
             step.note = Some(match step.note.take() {
                 Some(previous) => format!("{previous} {note}"),
                 None => note,
             });
-            step.references.push(profile.reference(Rule::LightingLoad));
         }
     }
     steps.extend(drop_procedure);
@@ -1315,6 +1393,9 @@ struct PanelLoad {
     phase_va: [f64; 3],
     phases_assigned: bool,
     largest_motor: Option<LargestMotor>,
+    /// Lo que bajan la carga los motores con corriente de operación, en VA:
+    /// la caída del alimentador se calcula sin ello (decisión 0044).
+    running_less_va: f64,
     /// Circuitos cuya carga no se conoce, de este tablero y de los que
     /// alimenta: sin ellos la suma no es la carga del tablero (pendiente 19).
     unknown: Vec<String>,
@@ -1523,6 +1604,11 @@ impl<'a> Context<'a> {
                 {
                     load.largest_motor = Some(candidate);
                 }
+                if let Some(running) = &m.running {
+                    if m.current_a > 0.0 {
+                        load.running_less_va += m.va * (1.0 - running.current_a / m.current_a);
+                    }
+                }
             }
             let expected = poles(c.kind) as usize;
             if c.phases.len() == expected {
@@ -1552,6 +1638,7 @@ impl<'a> Context<'a> {
                 load.phase_va[i] += sub.phase_va[i];
             }
             load.phases_assigned &= sub.phases_assigned;
+            load.running_less_va += sub.running_less_va;
             load.unknown.extend(sub.unknown);
             load.unknown_invalid.extend(sub.unknown_invalid);
             load.invalid_power_factor.extend(sub.invalid_power_factor);
@@ -1625,17 +1712,24 @@ impl<'a> Context<'a> {
             groups,
             AreaMinimum::Installed,
         );
-        let drop_current = if settings.drop_with_installed_load {
-            (demand.demanded_va > 0.0 && installed.demanded_va + 1e-9 < demand.demanded_va).then(
-                || DropCurrent {
-                    ratio: installed.demanded_va / demand.demanded_va,
-                    installed_va: installed.demanded_va,
-                    demanded_va: demand.demanded_va,
-                },
-            )
-        } else {
-            None
-        };
+        let area = (settings.drop_with_installed_load
+            && demand.demanded_va > 0.0
+            && installed.demanded_va + 1e-9 < demand.demanded_va)
+            .then_some((installed.demanded_va, demand.demanded_va));
+        let less_va = load.running_less_va;
+        let running =
+            (demand.demanded_va > 0.0 && less_va.abs() > 1e-9).then_some(RunningDrop::Feeder {
+                less_va,
+                demanded_va: demand.demanded_va,
+            });
+        let drop_current = (area.is_some() || running.is_some()).then(|| {
+            let base = area.map_or(demand.demanded_va, |(installed, _)| installed);
+            DropCurrent {
+                ratio: ((base - less_va) / demand.demanded_va).max(0.0),
+                area,
+                running,
+            }
+        });
         // La corriente sale de la potencia aparente calculada; los watts se
         // obtienen con el factor de potencia de la carga conectada.
         let demanded_w = demand.demanded_va * power_factor;
@@ -2000,7 +2094,22 @@ impl<'a> Context<'a> {
                                 drop_rule: Rule::BranchDrop,
                                 upstream_drop_percent: panel_drop_percent,
                                 given,
-                                drop_current: None,
+                                drop_current: match &motor {
+                                    Some(Ok(m)) => {
+                                        m.running.as_ref().filter(|_| m.current_a > 0.0).map(|r| {
+                                            DropCurrent {
+                                                ratio: r.current_a / m.current_a,
+                                                area: None,
+                                                running: Some(RunningDrop::Circuit {
+                                                    running_a: r.current_a,
+                                                    table_a: m.current_a,
+                                                    note: r.note.clone(),
+                                                }),
+                                            }
+                                        })
+                                    }
+                                    _ => None,
+                                },
                                 phase_factor: None,
                                 phase_in_given: false,
                             },
@@ -2259,7 +2368,15 @@ pub fn calculate(project: &Project) -> Result<ProjectResult, String> {
         // interruptor, con su estado de cuatro valores.
         runs.iter()
             .filter(|r| r.run.is_some())
-            .flat_map(|r| r.checks.iter().map(|c| Outcome::from(c.status)))
+            .flat_map(|r| {
+                r.checks.iter().map(|c| {
+                    if c.is_on_site() {
+                        Outcome::OnSite
+                    } else {
+                        Outcome::from(c.status)
+                    }
+                })
+            })
             .chain(fault.iter().flat_map(|f| {
                 f.groups.iter().map(|g| match g.evaluation {
                     crate::evaluation::Evaluation::Invalid => Outcome::Invalid,

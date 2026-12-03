@@ -36,7 +36,8 @@ pub fn problem_counts(doc: &Doc) -> (usize, usize) {
     // está entre los sin calcular.
     (
         v.failed_checks,
-        v.pending_checks + v.uncalculated + v.invalid_data - v.invalid_runs,
+        // Lo que se ajusta en obra también queda pendiente (decisión 0044).
+        v.pending_checks + v.on_site_checks + v.uncalculated + v.invalid_data - v.invalid_runs,
     )
 }
 
