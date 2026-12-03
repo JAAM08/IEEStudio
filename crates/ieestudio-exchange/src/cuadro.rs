@@ -21,7 +21,7 @@ use ieestudio_project::positions::panel_positions;
 use ieestudio_project::{
     size_label, LoadKind, Panel, PanelResult, Project, ProjectResult, Run, RunResult,
 };
-use ieestudio_rules::Profile;
+use ieestudio_rules::{Profile, Rule};
 use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook, Worksheet, XlsxError};
 
 const NAVY: u32 = 0x1F3864;
@@ -67,7 +67,6 @@ struct Styles {
     total_dec: Format,
     bold: Format,
     percent: Format,
-    small_italic: Format,
     note: Format,
     note_title: Format,
     section: Format,
@@ -125,7 +124,6 @@ impl Styles {
                 .set_bold()
                 .set_align(FormatAlign::Center)
                 .set_num_format("0.0%"),
-            small_italic: font(8.0).set_italic(),
             note: font(8.0),
             note_title: font(8.0).set_bold(),
             section: boxed(9.0)
@@ -178,7 +176,23 @@ fn poles(kind: CircuitKind) -> usize {
     }
 }
 
-/// Sección del calibre en mm² (Tabla 8): la del cuadro de entrega.
+/// Cláusulas de unas reglas, de `references.csv`: «220-12, Tabla 220-12;
+/// 220-42, Tabla 220-42». Ningún artículo se escribe en el código.
+fn clauses(rules: &[Rule]) -> String {
+    let profile = Profile::nom_001_sede_2012();
+    let mut out: Vec<String> = Vec::new();
+    for rule in rules {
+        if let Some(clause) = profile.reference(*rule).clause {
+            if !out.contains(&clause) {
+                out.push(clause);
+            }
+        }
+    }
+    out.join("; ")
+}
+
+/// Sección del calibre en mm² (de las propiedades de los conductores): la
+/// del cuadro de entrega.
 fn area_mm2(size: &ieestudio_core::Size) -> Option<f64> {
     Profile::nom_001_sede_2012()
         .conductor(size)
@@ -530,7 +544,6 @@ fn board(
         if let Some(imbalance) = panel_result.imbalance_percent {
             sheet.merge_range(next, 0, next, 1, "Desbalanceo entre fases:", &s.bold)?;
             sheet.write_number_with_format(next, 2, imbalance / 100.0, &s.percent)?;
-            sheet.write_string_with_format(next, 3, "(recomendado ≤ 5 %)", &s.small_italic)?;
             next += 1;
         }
     }
@@ -538,12 +551,28 @@ fn board(
     // ---- notas
     next += 1;
     let mut notes = vec![
-        "In = W / (V × FP). Ic = Id / F.C., con Id = 125 % de In en carga continua y motores (210-19(a)(1), 215-2(a)(1) y 430-22).".to_string(),
-        "Conductores de cobre en mm² (Tabla 8); ampacidad con la temperatura de terminales indicada (110-14(c)).".to_string(),
-        "e (%): caída de tensión del tramo con R y X de la Tabla 9 (Capítulo 10). La caída acumulada desde la fuente está en la hoja RESUMEN y en la memoria de cálculo.".to_string(),
         format!(
-            "El alimentador se calcula con la carga demandada de {} W (artículo 220); la columna «Total» es la carga instalada.",
-            thousands(panel_result.demanded_w)
+            "In = W / (V × FP). Ic = Id / F.C.: corriente de diseño entre el factor de corrección de la ampacidad (NOM-001-SEDE-2012: {}).",
+            clauses(&[
+                Rule::DesignCurrent,
+                Rule::MotorBranchConductor,
+                Rule::TemperatureCorrection,
+                Rule::Bundling
+            ])
+        ),
+        format!(
+            "Conductores de cobre en mm² ({}); ampacidad con la temperatura de terminales indicada ({}).",
+            clauses(&[Rule::ConductorProperties]),
+            clauses(&[Rule::Terminals])
+        ),
+        format!(
+            "e (%): caída de tensión del tramo con la resistencia y reactancia del {}. La caída acumulada desde la fuente está en la hoja RESUMEN y en la memoria de cálculo.",
+            clauses(&[Rule::Impedance])
+        ),
+        format!(
+            "El alimentador se calcula con la carga demandada de {} W ({}); la columna «Total» es la carga instalada.",
+            thousands(panel_result.demanded_w),
+            clauses(&[Rule::FeederLoad])
         ),
     ];
     if panel.transformer.is_some() {
@@ -877,16 +906,34 @@ pub fn installed_by_kind(project: &Project, result: &ProjectResult) -> Vec<(Load
     by.into_values().filter(|(_, w)| *w > 0.0).collect()
 }
 
-fn kind_rule(kind: LoadKind) -> &'static str {
-    match kind {
-        LoadKind::Lighting => "220-12 y 220-42: carga mínima por área y factores de demanda",
-        LoadKind::Receptacles => "220-14(i) y 220-44: primeros 10 kVA al 100 %, excedente al 50 %",
-        LoadKind::Appliance => "220-53: aparatos fijos",
-        LoadKind::KitchenEquipment => "220-56: equipo de cocina comercial",
-        LoadKind::Motor => "430-24: 100 % + 25 % del motor mayor",
-        LoadKind::AirConditioning => "440: equipo de aire acondicionado",
-        LoadKind::General => "220-14: otras cargas al 100 %",
-    }
+/// Criterio de cada tipo de carga: sus cláusulas de `references.csv` y qué
+/// hacen, en palabras propias.
+fn kind_rule(kind: LoadKind) -> String {
+    let (rules, what): (&[Rule], &str) = match kind {
+        LoadKind::Lighting => (
+            &[Rule::LightingLoad, Rule::LightingDemand],
+            "carga mínima por área y factores de demanda",
+        ),
+        LoadKind::Receptacles => (
+            &[Rule::ReceptacleOutletLoad, Rule::ReceptacleDemand],
+            "carga por salida y factores de demanda",
+        ),
+        LoadKind::Appliance => (
+            &[Rule::ApplianceDemand],
+            "factor de demanda de aparatos fijos",
+        ),
+        LoadKind::KitchenEquipment => (
+            &[Rule::KitchenDemand],
+            "factor de demanda del equipo de cocina",
+        ),
+        LoadKind::Motor => (
+            &[Rule::MotorFeederConductor],
+            "motores, con el adicional del motor mayor",
+        ),
+        LoadKind::AirConditioning => (&[Rule::CompressorConductor], "equipo de aire acondicionado"),
+        LoadKind::General => (&[Rule::FeederLoad], "otras cargas, sin factor de demanda"),
+    };
+    format!("{}: {what}", clauses(rules))
 }
 
 /// La hoja RESUMEN: cuatro columnas (concepto, valor, unidad y criterio)
@@ -980,7 +1027,7 @@ fn summary(
                 value: Some(w.round()),
                 decimals: false,
                 unit: "",
-                comment: kind_rule(*kind).to_string(),
+                comment: kind_rule(*kind),
                 total: false,
             },
         )?;
@@ -1026,7 +1073,7 @@ fn summary(
             &format!("DEMANDA MÁXIMA — {}", board_title(&panel.name)),
             "VA",
             "",
-            "Cálculo (artículo 220)",
+            &format!("Cálculo ({})", clauses(&[Rule::FeederLoad])),
         )?;
         r += 1;
         for d in &pr.demand {
@@ -1183,7 +1230,8 @@ fn summary(
                 decimals: true,
                 unit: "%",
                 comment: format!(
-                    "Límite {limit:.0} % (210-19(a)(1) nota 4 y 215-2(a)(1) nota 2): {}",
+                    "Límite {limit:.0} % ({}): {}",
+                    clauses(&[Rule::BranchDrop, Rule::FeederDrop]),
                     if total <= limit + 1e-9 {
                         "cumple"
                     } else {

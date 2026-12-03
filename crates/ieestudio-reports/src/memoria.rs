@@ -222,8 +222,10 @@ pub(crate) fn project_source(project: &Project, result: &ProjectResult) -> (Stri
     para(
         &mut out,
         &format!(
-            "La carga de cada tablero es la suma de sus circuitos y de los tableros que alimenta. La carga de cada alimentador se calcula con el artículo 220 ({}): la carga mínima de alumbrado por área cuando aplica y los factores de demanda de cada grupo. Las cargas continuas se consideran al 125 % para dimensionar conductores y protecciones.",
-            profile.clause(Rule::FeederLoad)
+            "La carga de cada tablero es la suma de sus circuitos y de los tableros que alimenta. La carga de cada alimentador se calcula con el artículo 220 ({}): la carga mínima de alumbrado por área cuando aplica y los factores de demanda de cada grupo. Las cargas continuas se consideran al {} % para dimensionar conductores y protecciones ({}).",
+            profile.clause(Rule::FeederLoad),
+            crate::plain(profile.parameters.continuous_load_factor * 100.0),
+            profile.clause(Rule::DesignCurrent)
         ),
     );
     for panel in &result.panels {
