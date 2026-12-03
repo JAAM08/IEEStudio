@@ -66,8 +66,8 @@ cargo run -p ieestudio-cli -- ejemplo casa.iees   # escribe un proyecto de ejemp
 cargo run -p ieestudio-cli -- calcular casa.iees  # muestra su cuadro de cargas
 cargo run -p ieestudio-cli -- memoria casa.iees   # escribe casa.pdf, la memoria de cálculo
 cargo run -p ieestudio-app -- casa.iees           # abre la interfaz gráfica
-cargo run -p ieestudio-cli -- excel casa.iees     # cuadro de cargas en Excel
-cargo run -p ieestudio-cli -- dxf casa.iees       # unifilar en DXF
+cargo run -p ieestudio-cli -- excel casa.iees     # cuadro de cargas en Excel, en formato de entrega
+cargo run -p ieestudio-cli -- dxf casa.iees       # unifilar en DXF R2010 con bloques (--r12: formato anterior)
 ```
 
 Sin instalar Rust: en la página *Releases* del repositorio está el instalador
