@@ -1,186 +1,58 @@
-# IEEStudio
+# Registro de decisiones
 
-Cálculo de instalaciones eléctricas de baja tensión, de código abierto.
+Cada archivo registra una decisión: el contexto, lo que se decidió y sus
+consecuencias. Una decisión no se cambia editando su archivo: se escribe una
+nueva que la sustituye y se marca la anterior como «Sustituida por».
 
-IEEStudio modela una instalación una sola vez y de ese modelo deriva los
-cálculos, el cuadro de cargas, el diagrama unifilar y la memoria de cálculo.
-El perfil normativo inicial es la NOM-001-SEDE-2012.
+| Núm. | Decisión | Estado |
+| --- | --- | --- |
+| 0001 | [Rust y motor independiente de la interfaz](0001-rust-y-arquitectura.md) | Aceptada |
+| 0002 | [Interfaz con egui](0002-interfaz-egui.md) | Aceptada |
+| 0003 | [Proyecto en un archivo JSON](0003-archivo-json.md) | Aceptada |
+| 0004 | [Licencia doble MIT o Apache-2.0](0004-licencia.md) | Aceptada |
+| 0005 | [Criterios de cálculo](0005-criterios-de-calculo.md) | Aceptada |
+| 0006 | [Memoria en PDF con Typst](0006-memoria-typst.md) | Aceptada |
+| 0007 | [Unifilar como trazos independientes del dibujo](0007-unifilar.md) | Aceptada; ampliada por 0022 |
+| 0008 | [Reglas y referencias normativas separadas](0008-referencias-normativas.md) | Aceptada |
+| 0009 | [Veredicto en tres niveles](0009-veredicto.md) | Aceptada |
+| 0010 | [Interfaz por paneles acoplables y espacios de trabajo](0010-interfaz-profesional.md) | Sustituida por 0034 |
+| 0011 | [Motores y motocompresores](0011-motores.md) | Aceptada |
+| 0012 | [Carga de los alimentadores según el artículo 220](0012-carga-articulo-220.md) | Aceptada |
+| 0013 | [Cortocircuito y capacidad interruptiva](0013-cortocircuito.md) | Sustituida por 0018 |
+| 0014 | [Cuadro de cargas de ida y vuelta con Excel](0014-excel.md) | Aceptada |
+| 0015 | [Conductores en paralelo propuestos por el programa](0015-paralelos.md) | Aceptada |
+| 0016 | [Transformadores dentro del proyecto](0016-transformador.md) | Aceptada; cortocircuito retirado por 0018 |
+| 0017 | [La aplicación en el navegador](0017-version-web.md) | Aceptada |
+| 0018 | [El cortocircuito sale de IEEStudio y pasa a la suite](0018-cortocircuito-fuera-de-alcance.md) | Aceptada; ampliada por 0023 |
+| 0019 | [Rediseño de la interfaz, fase 1: escritorio](0019-rediseno-fase-1.md) | Antecedente de 0034 |
+| 0020 | [Vista guiada en cinco pasos](0020-flujo-guiado.md) | Sustituida por 0034 |
+| 0021 | [Agregar un circuito eligiendo primero qué se conecta](0021-agregar-por-tipo-de-carga.md) | Aceptada |
+| 0022 | [El unifilar con el formato de un plano eléctrico](0022-unifilar-como-plano.md) | Aceptada |
+| 0023 | [Capacidad interruptiva con la falla estimada por bus infinito](0023-falla-por-bus-infinito.md) | Aceptada; motores y datos incompletos corregidos por 0028 |
+| 0024 | [El sistema decide qué conexiones existen](0024-sistema-y-conexion.md) | Aceptada |
+| 0025 | [El estado de un circuito es el de su cálculo; la capacidad interruptiva se revisa por tablero](0025-estado-propio-y-capacidad-interruptiva-por-tablero.md) | Aceptada |
+| 0026 | [Fuente única de datos eléctricos y propagación por la topología](0026-fuente-unica-y-topologia.md) | Aceptada |
+| 0027 | [Estados de evaluación, resultados parciales y trazabilidad](0027-estados-y-trazabilidad.md) | Aceptada; por ahora en el estudio de falla |
+| 0028 | [Contribución de motores y propagación de la corriente de falla](0028-motores-y-propagacion-de-la-falla.md) | Aceptada; aclarada por 0029 |
+| 0029 | [Alcance y criterios de la revisión de capacidad interruptiva (D-1 a D-8)](0029-alcance-y-criterios-de-la-capacidad-interruptiva.md) | Aceptada; se implementa en la etapa 1 |
+| 0030 | [Topología declarada y coherencia de conexiones (H-04, H-05)](0030-topologia-declarada-y-coherencia-de-conexiones.md) | Aceptada; N-1 a N-3 en pausa |
+| 0031 | [Falla en cada tablero descontando los conductores (punto a punto)](0031-falla-en-cada-tablero-punto-a-punto.md) | Aceptada; implementada en la etapa 1F |
+| 0032 | [Cálculo de cortocircuito opcional por proyecto](0032-calculo-de-cortocircuito-opcional.md) | Aceptada |
+| 0033 | [Conexión del secundario, datos de captura y estados de los tramos (pendientes 17, 19 y 20)](0033-secundario-captura-y-estados.md) | Aceptada; 17 y 19 implementados, 20 diferido al rediseño |
+| 0034 | [Un solo marco adaptativo para escritorio, tableta y teléfono](0034-marco-unico-adaptativo.md) | Aceptada; implementada en el rediseño 2026 (R1 a R7) |
+| 0035 | [Tubería compartida con conductores de otros circuitos](0035-tuberia-compartida.md) | Aceptada; implementada en la fase 0.1 |
+| 0036 | [Rediseño de ieestudio.com: sitio estático, escena 3D propia y solo imágenes reales](0036-sitio-web-rediseno.md) | Aceptada; implementada en el PR #33 |
+| 0037 | [Carga mínima de alumbrado con el área total y caída con la carga capturada](0037-minima-de-alumbrado-y-caida-con-carga-capturada.md) | Aceptada; implementada en el PR #35 |
+| 0038 | [Corriente de la fase más cargada y datos inválidos de carga y área](0038-fase-mas-cargada-y-datos-invalidos.md) | Propuesta |
+| 0039 | [Terminales marcadas para 75 °C](0039-terminales-de-75c.md) | Propuesta |
+| 0040 | [Barras, base de 250-122(b), secundarios y neutro en 1F-3H](0040-etapa-calculo-beta.md) | Propuesta |
+| 0041 | [Memoria más profesional: portada, índice, membrete e imágenes](0041-memoria-profesional.md) | Propuesta |
+| 0042 | [Cuadro de cargas con catálogo por tablero](0042-cuadro-de-cargas-con-catalogo.md) | Propuesta |
+| 0043 | [Unifilar en hoja de papel, textos sin cortar y DXF R2010 con bloques](0043-unifilar-hoja-y-bloques.md) | Propuesta |
+| 0044 | [Motores sin placa: caída con la corriente de operación y relevador como ajuste en obra](0044-motores-sin-placa.md) | Propuesta |
+| 0045 | [Caída con la acometida y con la resistencia a la temperatura de las terminales](0045-acometida-y-resistencia-por-terminales.md) | Propuesta |
 
-> **Estado: alfa.** Hay motor de cálculo, aplicación de escritorio con
-> instalador para Windows, línea de comandos, unifilar y memoria en PDF. Los
-> casos de referencia aún no los revisa un ingeniero. Ver
-> [`docs/roadmap.md`](docs/roadmap.md).
-
-## Qué funciona hoy
-
-| Cálculo | Detalle |
-| --- | --- |
-| Corriente nominal | Una, dos y tres fases, a partir de potencia y factor de potencia |
-| Corriente de diseño | 125 % de la carga continua más 100 % de la no continua |
-| Caída de tensión | Por impedancia con la Tabla 9, conductores en paralelo, ajuste opcional de resistencia por temperatura y comprobación con la fórmula exacta |
-| Longitud máxima | Longitud con la que un tramo cumple un límite de caída |
-| Conductor | Menor calibre que cumple terminales, temperatura ambiente, agrupamiento, protección y, si se pide, un límite de caída de tensión; indica qué criterio lo determinó. Si uno solo no sirve, propone conductores en paralelo, un juego por tubo |
-| Interruptor | Capacidad normalizada inmediata superior a la corriente de diseño, o el que fije el usuario, verificado |
-| Motores | Corriente por las tablas 430-248 y 430-250, conductor al 125 %, interruptor por la Tabla 430-52, relevador de sobrecarga y alimentadores con el 25 % del motor mayor (430-24) |
-| Carga del alimentador | Artículo 220: tipo de inmueble y áreas de cada tablero, carga mínima de alumbrado por m² (Tabla 220-12), 180 VA por salida de contacto, factores de demanda de alumbrado (220-42), contactos (220-44), aparatos fijos de vivienda (220-53) y equipo de cocina (220-56), con el detalle de cada grupo. La mínima de alumbrado puede aplicarse con el área total en el tablero general y el área se puede repartir entre subtableros por su alumbrado (decisión 0037) |
-| Aire acondicionado | Con la ampacidad mínima y la protección máxima de la placa, o con la corriente de carga nominal del compresor (artículo 440) |
-| Puesta a tierra | Tabla 250-122, con el incremento proporcional cuando el conductor de fase se sobredimensiona; conductor al electrodo de la acometida por la Tabla 250-66 |
-| Transformadores | Un tablero puede alimentarse por un transformador de 600 V o menos: primario y secundario dimensionados con su capacidad, protección de la Tabla 450-3(b), tensión propia del tablero y caída desde el secundario |
-| Balanceo de fases | Un botón reparte las fases de los circuitos de un tablero para dejarlo lo más balanceado posible |
-| Tubería conduit | EMT, IMC, RMC y PVC cédula 40 y 80; ocupación de 53, 31 y 40 % según el número de conductores, niples al 60 % y verificación de atascamiento. Si la tubería lleva conductores de otros circuitos, la ocupación queda sin evaluar y no se propone diámetro (decisión 0035) |
-| Capacidad interruptiva | Revisión de seguridad por tablero, no un estudio de cortocircuito: con los datos de la fuente, la falla se estima como cota superior punto a punto, descontando los alimentadores y sumando la aportación de motores. Se puede apagar por proyecto; entonces queda anotada como fuera de alcance (decisiones 0031 y 0032) |
-| Proyecto | Fuente, tableros y subtableros, circuitos y cargas en un archivo JSON |
-| Cuadro de cargas | Cada circuito y alimentador con su estado, carga por fase, desbalance y caída de tensión acumulada desde la fuente |
-| Interfaz gráfica | Un solo marco con cinco vistas (Proyecto, Tableros y circuitos, Unifilar, Revisar, Memoria), con lo que no cumple explicado en palabras y su arreglo a un clic; navegador del proyecto y ficha del elemento fijos a los lados, procedimiento en un panel inferior, dos vistas a la vez en ventanas anchas; cuadro de cargas con filtros y columnas configurables; propiedades separadas en Datos, Resultados y Normativa, con el artículo que respalda cada resultado a la vista; barra contextual del circuito seleccionado; pantalla de inicio; paleta de comandos (Ctrl+K); vista previa de la memoria. Recalcula con cada cambio y recuerda la vista en la que quedaste. En tableta y teléfono la misma aplicación cambia de forma: barra inferior con las cinco vistas, listas que se tocan y la ficha a pantalla completa (decisión 0034) |
-| Procedimiento | Cada circuito y alimentador del proyecto muestra su procedimiento paso a paso: fórmula, valores sustituidos y la tabla o artículo de la norma |
-| Diagrama unifilar | Se dibuja solo a partir del proyecto: fuente, alimentadores, tableros, subtableros y circuitos con interruptor, conductores, tubería y caída de tensión. En la pestaña Unifilar, en la memoria y en DXF para AutoCAD u otro programa de CAD (`ieestudio dxf`) |
-| Excel | El cuadro de cargas se exporta a un libro con tableros, circuitos y resultados, y se importa de vuelta: agrega o actualiza por ID, informa las filas con errores y se puede deshacer. Desde el menú Archivo o con `ieestudio excel` y `ieestudio importar` |
-| Memoria de cálculo | PDF con datos de la obra (cliente, ubicación, revisión, responsable y cédula), datos y criterios, cuadro de cargas, diagrama unifilar, observaciones, el procedimiento de cada tramo y espacio para firmas; también la hoja de un cálculo rápido. Desde el menú Archivo o con `ieestudio memoria` |
-| Cálculo rápido | Un solo circuito, sin proyecto: corriente nominal y de diseño, interruptor, verificación del conductor, puesta a tierra, tubería y caída de tensión; fórmula y procedimiento con los valores sustituidos, comprobación exacta y, si no cumple, alternativas ya calculadas (calibre mayor, conductores en paralelo, longitud máxima) que se aplican con un clic |
-
-![Cuadro de cargas del proyecto de ejemplo con la ficha del circuito C-04](docs/pantalla-principal.png)
-
-![Cálculo rápido de un circuito](docs/calculo-rapido.png)
-
-![Diagrama unifilar](docs/unifilar.png)
-
-![Vista previa de la memoria](docs/memoria.png)
-
-![La aplicación en el teléfono: circuitos, revisión y unifilar](docs/telefono.png)
-
-Cada verificación queda como **cumple**, **no cumple** o **sin evaluar**, y
-nada se marca conforme si falta un dato. El proyecto completo queda como
-«Conforme en lo evaluado» o «No conforme en lo evaluado»; la aprobación
-profesional siempre queda pendiente, porque es de quien firma. 
-
-Lo siguiente en el plan está en [docs/roadmap.md](docs/roadmap.md).
-
-## Probarlo
-
-Requiere [Rust](https://rustup.rs) 1.95 o posterior (1.80 basta para el
-motor de cálculo).
-
-```
-cargo test                                     # ejecuta los casos de referencia
-cargo run -p ieestudio-cli -- ejemplo casa.iees   # escribe un proyecto de ejemplo
-cargo run -p ieestudio-cli -- calcular casa.iees  # muestra su cuadro de cargas
-cargo run -p ieestudio-cli -- memoria casa.iees   # escribe casa.pdf, la memoria de cálculo
-cargo run -p ieestudio-app -- casa.iees           # abre la interfaz gráfica
-cargo run -p ieestudio-cli -- excel casa.iees     # cuadro de cargas en Excel, en formato de entrega
-cargo run -p ieestudio-cli -- dxf casa.iees       # unifilar en DXF R2010 con bloques (--r12: formato anterior)
-```
-
-Sin instalar Rust: en la página *Releases* del repositorio está el instalador
-de Windows de cada versión. Además, cada compilación publica los ejecutables
-`ieestudio` (línea de comandos) y `ieestudio-app` (interfaz gráfica) para
-Windows y Linux, y el instalador, en la pestaña *Actions*, dentro de la
-ejecución más reciente, en la sección *Artifacts*.
-
-**En el navegador.** La misma aplicación corre en el navegador, sin instalar
-nada, y se puede instalar como aplicación (PWA). Los proyectos se guardan en
-el propio navegador y se descargan como `.iees`; nada se sube a un servidor.
-`tools/sitio-web.sh` arma la página de ieestudio.com con la aplicación en
-`/app`, y cada versión la adjunta como `IEEStudio-<versión>-sitio-web.zip`.
-Ver [la decisión 0017](docs/decisions/0017-version-web.md).
-
-Los proyectos se guardan con la extensión `.iees`. Por dentro son JSON
-legible; también se pueden abrir archivos `.json` de versiones anteriores.
-
-## Agentes de IA
-
-`ieestudio mcp` es un servidor MCP (Model Context Protocol) por entrada y
-salida estándar. Un agente puede pedir el proyecto de ejemplo, calcular un
-proyecto o un circuito, escribir la memoria, el Excel o el DXF y consultar las
-reglas con su cláusula. El instalador de Windows lo deja como
-`ieestudio-cli.exe` en `%LOCALAPPDATA%\Programs\IEEStudio`; la configuración
-del cliente (por ejemplo Claude Desktop) es, con tu usuario:
-
-```json
-{
-  "mcpServers": {
-    "ieestudio": {
-      "command": "C:\\Users\\TU_USUARIO\\AppData\\Local\\Programs\\IEEStudio\\ieestudio-cli.exe",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-El servidor nunca aprueba un proyecto: cada resultado lleva el veredicto en
-tres niveles y la aprobación profesional queda pendiente.
-
-## Organización
-
-```
-crates/ieestudio-core/         tipos, unidades, errores y validación; sin dependencias obligatorias
-crates/ieestudio-rules/        perfiles normativos: tablas, parámetros y referencias
-crates/ieestudio-electrical/   fórmulas: corriente, caída, conductor, protección, tierra, tubería
-crates/ieestudio-project/      proyecto, cuadro de cargas, procedimiento, cálculo rápido, veredicto
-crates/ieestudio-diagrams/     diagrama unifilar y DXF
-crates/ieestudio-reports/      memoria de cálculo en PDF (Typst)
-crates/ieestudio-exchange/     cuadro de cargas de ida y vuelta con Excel
-crates/ieestudio-cli/          línea de comandos y servidor MCP
-crates/ieestudio-app/          aplicación (egui) para escritorio y navegador
-data/nom-001-sede-2012/        tablas, parámetros y cláusulas de la norma en CSV
-fixtures/                      casos de referencia en CSV y proyectos de las auditorías
-docs/                          arquitectura, metodología, fuentes normativas, decisiones y plan
-assets/                        tipografía IBM Plex de la interfaz y de la memoria, e ícono
-website/                       sitio ieestudio.com (HTML estático; ver website/README.md)
-installer/                     instalador de Windows (Inno Setup)
-tools/                         tablas de la norma, capturas, sitio, escena 3D y video
-```
-
-Detalles en [`docs/architecture.md`](docs/architecture.md). Para contribuir,
-[`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-El motor no depende de ninguna interfaz, calcula con precisión completa y no
-redondea pasos intermedios. Cuando una tabla no cubre un caso, devuelve un
-error que explica qué falta en lugar de suponer un valor.
-
-## Verificación
-
-- Las tablas se validan por consistencia interna y se cotejaron contra una
-  captura independiente. Ver [`data/nom-001-sede-2012/README.md`](data/nom-001-sede-2012/README.md).
-- Cada cálculo tiene pruebas matemáticas, de referencia y normativas, y los
-  casos de [`fixtures/engineering-cases/`](fixtures/engineering-cases/) se
-  pueden revisar en una hoja de cálculo. Ver
-  [`docs/engineering-methodology.md`](docs/engineering-methodology.md).
-- Cada paso del procedimiento cita la cláusula de la norma; en el repositorio
-  no hay texto de normas. Ver [`docs/normative-sources.md`](docs/normative-sources.md).
-- El programa separa cálculo, verificación normativa y aprobación
-  profesional, y nunca da la tercera.
-
-## Code signing policy / Firma de código
-
-Free code signing provided by [SignPath.io](https://about.signpath.io),
-certificate by [SignPath Foundation](https://signpath.org). *(Solicitud en
-trámite: mientras no se apruebe, los instaladores se publican sin firmar y
-Windows muestra «Windows protegió su PC».)*
-
-- Los instaladores de [Releases](https://github.com/JAAM08/IEEStudio/releases)
-  se compilan en GitHub Actions a partir del código público de este
-  repositorio; ningún binario se compila ni se sube a mano.
-- Committers and approvers: [Juan Antonio Aguilar Martínez](https://github.com/JAAM08)
-  (autor y responsable de aprobar cada versión firmada).
-- Privacy policy: this program will not transfer any information to other
-  networked systems unless specifically requested by the user or the person
-  installing or operating it. IEEStudio no se conecta a internet ni recopila
-  datos; los proyectos quedan solo en los archivos que guarda el usuario.
-
-## Responsabilidad profesional
-
-IEEStudio asiste el cálculo; no sustituye el criterio ni la firma de un
-ingeniero. El programa distingue entre un cálculo matemático, una comprobación
-normativa y una aprobación profesional, y esta última siempre es de quien
-firma el proyecto. Las tablas incluidas son una transcripción de trabajo: la
-fuente con validez oficial es la norma publicada en el Diario Oficial de la
-Federación.
-
-## Agradecimientos
-
-Al Ing. Juan Carlos Vega Mendoza, cuyas hojas de cálculo de caída de tensión y
-de tubería sirvieron como referencia de lógica y como casos de prueba.
-
-## Licencia
-
-Doble licencia, a tu elección: [MIT](LICENSE-MIT) o [Apache-2.0](LICENSE-APACHE).
+El estado del proyecto y lo pendiente están en `../roadmap.md`. Las auditorías del
+PR #11 están en `../auditoria-modelo-y-falla.md` (Opus) y
+`../auditoria-fable-pr11.md` (Fable); el análisis de las decisiones D-1 a D-8,
+en `../decisiones-pendientes-d1-d8.md` (resueltas en la 0029).
