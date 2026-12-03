@@ -70,6 +70,167 @@ pub struct ProjectInfo {
     /// Fecha de la revisión, como se quiere ver en la memoria. Vacía usa la
     /// fecha en que se genera.
     pub date: String,
+    /// Empresa que elabora la memoria: va en la portada, el membrete y la
+    /// hoja de datos de la empresa (decisión 0041).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub company: String,
+    /// Domicilio de la empresa.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub company_address: String,
+    /// Teléfono, correo o página de la empresa.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub company_contact: String,
+    /// Descripción del proyecto en palabras del proyectista. Sin ella la
+    /// memoria la arma con los datos del proyecto.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Logo de la empresa, dentro del archivo para que viaje con él.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<EmbeddedImage>,
+    /// Imágenes de los anexos: croquis, fichas técnicas, planos.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ReportImage>,
+    /// Incluir en la memoria el procedimiento paso a paso de cada tramo como
+    /// anexo. Sin él, la memoria lleva un cálculo desarrollado por tipo de
+    /// tramo y las tablas de todos.
+    #[serde(skip_serializing_if = "is_no")]
+    pub full_procedure: bool,
+    /// Hoja del plano unifilar (decisión 0043). `None`: del tamaño del
+    /// dibujo, sin escala de papel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_sheet: Option<SheetSize>,
+}
+
+/// Hoja del plano unifilar, horizontal (decisión 0043).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SheetSize {
+    /// Carta, 279 × 216 mm.
+    Letter,
+    /// Doble carta (tabloide), 432 × 279 mm.
+    Tabloid,
+    /// 90 × 60 cm.
+    Plan60x90,
+    /// 120 × 90 cm.
+    Plan90x120,
+    /// ISO A1, 841 × 594 mm.
+    A1,
+    /// ISO A0, 1189 × 841 mm.
+    A0,
+}
+
+impl SheetSize {
+    pub const ALL: [SheetSize; 6] = [
+        SheetSize::Letter,
+        SheetSize::Tabloid,
+        SheetSize::Plan60x90,
+        SheetSize::Plan90x120,
+        SheetSize::A1,
+        SheetSize::A0,
+    ];
+
+    /// Ancho y alto de la hoja horizontal, en milímetros.
+    pub fn size_mm(self) -> (f64, f64) {
+        match self {
+            SheetSize::Letter => (279.4, 215.9),
+            SheetSize::Tabloid => (431.8, 279.4),
+            SheetSize::Plan60x90 => (900.0, 600.0),
+            SheetSize::Plan90x120 => (1200.0, 900.0),
+            SheetSize::A1 => (841.0, 594.0),
+            SheetSize::A0 => (1189.0, 841.0),
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SheetSize::Letter => "Carta (279 × 216 mm)",
+            SheetSize::Tabloid => "Doble carta (432 × 279 mm)",
+            SheetSize::Plan60x90 => "90 × 60 cm",
+            SheetSize::Plan90x120 => "120 × 90 cm",
+            SheetSize::A1 => "A1 (841 × 594 mm)",
+            SheetSize::A0 => "A0 (1189 × 841 mm)",
+        }
+    }
+}
+
+/// Tamaño máximo de una imagen dentro del proyecto, en bytes.
+pub const MAX_IMAGE_BYTES: usize = 1_500_000;
+
+/// Formato de una imagen incrustada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImageFormat {
+    Png,
+    Jpg,
+}
+
+impl ImageFormat {
+    /// Reconoce PNG o JPEG por sus primeros bytes.
+    pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
+        if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+            Some(ImageFormat::Png)
+        } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+            Some(ImageFormat::Jpg)
+        } else {
+            None
+        }
+    }
+
+    /// Nombre del formato para Typst.
+    pub fn typst(self) -> &'static str {
+        match self {
+            ImageFormat::Png => "png",
+            ImageFormat::Jpg => "jpg",
+        }
+    }
+}
+
+/// Imagen guardada dentro del archivo del proyecto, en base64.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EmbeddedImage {
+    pub format: ImageFormat,
+    #[serde(with = "base64_bytes")]
+    pub data: Vec<u8>,
+}
+
+impl EmbeddedImage {
+    /// Una imagen PNG o JPEG de hasta `MAX_IMAGE_BYTES`.
+    pub fn new(bytes: Vec<u8>) -> Result<EmbeddedImage, String> {
+        let format = ImageFormat::sniff(&bytes)
+            .ok_or_else(|| "la imagen debe ser PNG o JPEG".to_string())?;
+        if bytes.len() > MAX_IMAGE_BYTES {
+            return Err(format!(
+                "la imagen pesa {:.1} MB; el máximo es {:.1} MB",
+                bytes.len() as f64 / 1e6,
+                MAX_IMAGE_BYTES as f64 / 1e6
+            ));
+        }
+        Ok(EmbeddedImage {
+            format,
+            data: bytes,
+        })
+    }
+}
+
+/// Imagen de los anexos de la memoria, con su título.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReportImage {
+    pub title: String,
+    pub image: EmbeddedImage,
+}
+
+mod base64_bytes {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(bytes: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(d)?;
+        STANDARD
+            .decode(text.as_bytes())
+            .map_err(serde::de::Error::custom)
+    }
 }
 
 /// Criterios de diseño que aplican a todo el proyecto.
@@ -439,8 +600,127 @@ pub struct Panel {
     /// 0013. Al leerlos pasa a `board`; ya no se escribe.
     #[serde(default, skip_serializing)]
     pub interrupting_ka: Option<f64>,
+    /// Catálogo de cargas del tablero (decisión 0042): cada tipo de
+    /// luminaria, contacto o equipo con su potencia unitaria. Los circuitos
+    /// capturan cuántas piezas llevan de cada uno.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub catalog: Vec<CatalogItem>,
     #[serde(default)]
     pub circuits: Vec<Circuit>,
+}
+
+/// Tipo de carga del catálogo de un tablero (decisión 0042).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CatalogItem {
+    /// Nombre con que aparece en el cuadro: «Lámpara 60×60», «Contacto doble».
+    /// Es la clave con que lo citan los circuitos: no se repite en el tablero.
+    pub name: String,
+    /// Potencia de una pieza, en watts.
+    pub watts: f64,
+    /// Para el resumen de carga instalada por tipo.
+    #[serde(default)]
+    pub kind: LoadKind,
+}
+
+/// Piezas de un tipo del catálogo en un circuito.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pieces {
+    /// Nombre del tipo en el catálogo del tablero.
+    pub item: String,
+    pub count: u32,
+}
+
+impl Panel {
+    /// Potencia de un circuito por sus piezas del catálogo: `None` si no
+    /// tiene piezas o ninguna es de un tipo del catálogo (un circuito
+    /// copiado de otro tablero conserva su potencia). Las que citan un tipo
+    /// que ya no está no suman.
+    pub fn catalog_power(&self, circuit: &Circuit) -> Option<f64> {
+        let watts: Vec<f64> = circuit
+            .pieces
+            .iter()
+            .filter_map(|p| {
+                self.catalog
+                    .iter()
+                    .find(|i| i.name == p.item)
+                    .map(|i| i.watts * f64::from(p.count))
+            })
+            .collect();
+        (!watts.is_empty()).then(|| watts.iter().sum())
+    }
+
+    /// Piezas de un circuito de un tipo del catálogo.
+    pub fn pieces_of(circuit: &Circuit, item: &str) -> u32 {
+        circuit
+            .pieces
+            .iter()
+            .filter(|p| p.item == item)
+            .map(|p| p.count)
+            .sum()
+    }
+
+    /// La potencia de los circuitos con piezas sale del catálogo: se
+    /// actualiza aquí y no se captura a mano. Devuelve si cambió algo.
+    pub fn sync_catalog(&mut self) -> bool {
+        let mut changed = false;
+        for k in 0..self.circuits.len() {
+            if let Some(w) = self.catalog_power(&self.circuits[k]) {
+                let circuit = &mut self.circuits[k];
+                if circuit.load.power_w != Some(w) {
+                    circuit.load.power_w = Some(w);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Cambia el nombre de un tipo del catálogo y el de sus piezas.
+    pub fn rename_catalog_item(&mut self, from: &str, to: &str) {
+        for item in self.catalog.iter_mut().filter(|i| i.name == from) {
+            item.name = to.to_string();
+        }
+        for circuit in &mut self.circuits {
+            for p in circuit.pieces.iter_mut().filter(|p| p.item == from) {
+                p.item = to.to_string();
+            }
+        }
+    }
+
+    /// Quita un tipo del catálogo y sus piezas de los circuitos.
+    pub fn remove_catalog_item(&mut self, index: usize) {
+        if index >= self.catalog.len() {
+            return;
+        }
+        let name = self.catalog.remove(index).name;
+        for circuit in &mut self.circuits {
+            circuit.pieces.retain(|p| p.item != name);
+        }
+        self.sync_catalog();
+    }
+
+    /// Fija las piezas de un tipo en un circuito (cero las quita) y
+    /// recalcula su potencia.
+    pub fn set_pieces(&mut self, circuit: usize, item: &str, count: u32) {
+        let Some(c) = self.circuits.get_mut(circuit) else {
+            return;
+        };
+        c.pieces.retain(|p| p.item != item);
+        if count > 0 {
+            c.pieces.push(Pieces {
+                item: item.to_string(),
+                count,
+            });
+            // En el orden del catálogo.
+            let order = |name: &str| self.catalog.iter().position(|i| i.name == name);
+            c.pieces.sort_by_key(|p| order(&p.item));
+        }
+        if c.pieces.is_empty() {
+            // Sin piezas la potencia vuelve a capturarse; no se supone.
+            c.load.power_w = None;
+        }
+        self.sync_catalog();
+    }
 }
 
 /// Transformador de 600 V o menos que alimenta un tablero (artículo 450).
@@ -544,6 +824,10 @@ pub struct Circuit {
     pub has_neutral: bool,
     #[serde(default)]
     pub overrides: Overrides,
+    /// Piezas del catálogo del tablero (decisión 0042). Con piezas, la
+    /// potencia del circuito es la suma de las suyas.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<Pieces>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -732,6 +1016,9 @@ impl Project {
                     .interrupting_ka
                     .get_or_insert(ka);
             }
+            // La potencia de los circuitos con piezas es la del catálogo,
+            // aunque el archivo traiga otra (decisión 0042).
+            panel.sync_catalog();
         }
         Ok(project)
     }

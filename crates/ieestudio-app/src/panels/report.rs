@@ -435,6 +435,146 @@ fn ficha(ui: &mut egui::Ui, p: &Palette, doc: &mut Doc, shared: &mut Shared) -> 
         });
     }
     crate::widgets::end_group(ui);
+
+    // Membrete y contenido de la memoria (decisión 0041).
+    section(ui, p, "Empresa y membrete");
+    let info = &mut doc.project.info;
+    for (label, value, hint) in [
+        (
+            "Empresa",
+            &mut info.company,
+            "Va en la portada y el membrete",
+        ),
+        ("Domicilio", &mut info.company_address, "De la empresa"),
+        (
+            "Contacto",
+            &mut info.company_contact,
+            "Teléfono, correo o página",
+        ),
+    ] {
+        property(ui, p, label, |ui| {
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(value)
+                        .hint_text(hint)
+                        .desired_width(f32::INFINITY),
+                )
+                .changed();
+        });
+    }
+    property(ui, p, "Logo", |ui| match &info.logo {
+        Some(logo) => {
+            ui.label(
+                muted(
+                    p,
+                    format!(
+                        "{} · {:.0} kB",
+                        logo.format.typst().to_uppercase(),
+                        logo.data.len() as f64 / 1024.0
+                    ),
+                )
+                .size(theme::SECONDARY),
+            );
+            if ui.small_button("Cambiar…").clicked() {
+                shared.pick = Some(crate::files::Purpose::Logo);
+            }
+            if ui
+                .small_button(egui_phosphor::regular::TRASH)
+                .on_hover_text("Quitar el logo")
+                .clicked()
+            {
+                info.logo = None;
+                changed = true;
+            }
+        }
+        None => {
+            if ui
+                .button("Agregar logo…")
+                .on_hover_text("PNG o JPEG de hasta 1.5 MB. Se guarda dentro del proyecto.")
+                .clicked()
+            {
+                shared.pick = Some(crate::files::Purpose::Logo);
+            }
+        }
+    });
+    crate::widgets::end_group(ui);
+
+    section(ui, p, "Contenido");
+    ui.label(muted(p, "Descripción del proyecto").size(theme::SECONDARY));
+    changed |= ui
+        .add(
+            egui::TextEdit::multiline(&mut info.description)
+                .hint_text("Vacía: IEEStudio la arma con los datos del proyecto")
+                .desired_rows(3)
+                .desired_width(f32::INFINITY),
+        )
+        .changed();
+    changed |= ui
+        .checkbox(
+            &mut info.full_procedure,
+            "Procedimiento de cada tramo como anexo",
+        )
+        .on_hover_text(
+            "Sin esto, la memoria desarrolla un tramo de cada tipo y resume los demás en tablas.",
+        )
+        .changed();
+    crate::widgets::end_group(ui);
+
+    section(ui, p, "Plano unifilar");
+    ui.horizontal(|ui| {
+        ui.label(muted(p, "Hoja").size(theme::SECONDARY));
+        egui::ComboBox::from_id_salt("hoja-unifilar")
+            .selected_text(
+                info.plan_sheet
+                    .map_or("Del tamaño del dibujo", ieestudio_project::SheetSize::label),
+            )
+            .show_ui(ui, |ui| {
+                changed |= ui
+                    .selectable_value(&mut info.plan_sheet, None, "Del tamaño del dibujo")
+                    .changed();
+                for sheet in ieestudio_project::SheetSize::ALL {
+                    changed |= ui
+                        .selectable_value(&mut info.plan_sheet, Some(sheet), sheet.label())
+                        .changed();
+                }
+            });
+    })
+    .response
+    .on_hover_text("El unifilar se ajusta a la hoja, horizontal, con su marco a 10 mm del borde; el DXF queda en milímetros para imprimir a 1:1. Si el texto queda muy chico, al exportar se avisa.");
+    crate::widgets::end_group(ui);
+
+    section(ui, p, "Imágenes de los anexos");
+    let mut remove = None;
+    for (k, image) in info.images.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(&mut image.title)
+                        .hint_text("Título")
+                        .desired_width(ui.available_width() - 40.0),
+                )
+                .changed();
+            if ui
+                .small_button(egui_phosphor::regular::TRASH)
+                .on_hover_text("Quitar la imagen")
+                .clicked()
+            {
+                remove = Some(k);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        info.images.remove(k);
+        changed = true;
+    }
+    if ui
+        .button("Agregar imagen…")
+        .on_hover_text("Croquis, fichas técnicas o planos en PNG o JPEG de hasta 1.5 MB, cada una en su página.")
+        .clicked()
+    {
+        shared.pick = Some(crate::files::Purpose::Image);
+    }
+    crate::widgets::end_group(ui);
     if changed {
         doc.edited();
     }
@@ -488,7 +628,7 @@ fn ficha(ui: &mut egui::Ui, p: &Palette, doc: &mut Doc, shared: &mut Shared) -> 
             items.push((
                 icon::INFO,
                 p.ink2,
-                format!("{}: fuera de alcance, se anota en la memoria", o.name),
+                format!("{}: {}", o.name, o.resolve_with),
             ));
         }
     }

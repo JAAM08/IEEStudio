@@ -622,7 +622,7 @@ fn connection_matches(
     Err(FaultIssue {
         kind: IssueKind::Invalid,
         reason: format!(
-            "la conexión del transformador de la acometida ({}) no corresponde al sistema declarado ({}). Verifica si capturaste una unidad monofásica o un banco: varias unidades monofásicas que forman un banco trifásico se capturan con la conexión del banco completo",
+            "la conexión del transformador de la acometida ({}) no corresponde al sistema declarado ({}). Si es un banco de unidades monofásicas, su conexión es la del banco completo",
             connection.label(),
             topology.label()
         ),
@@ -993,7 +993,7 @@ pub fn substation_impedance(
         (true, Some(Mounting::Substation)) => "substation",
         (true, Some(_)) => {
             return Err(
-                "la tabla solo cubre transformadores tipo poste y tipo subestación; captura la impedancia de placa".into(),
+                "la tabla solo cubre transformadores tipo poste y tipo subestación; falta la impedancia de placa".into(),
             )
         }
         (true, None) => return Err("falta el montaje del transformador".into()),
@@ -1007,7 +1007,7 @@ pub fn substation_impedance(
         .map(|(min, _)| min)
         .ok_or_else(|| {
             format!(
-                "la tabla no tiene un transformador de {kva} kVA a {kv} kV de este tipo; captura la impedancia de placa"
+                "la tabla no tiene un transformador de {kva} kVA a {kv} kV de este tipo; falta la impedancia de placa"
             )
         })
 }

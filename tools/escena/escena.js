@@ -56,8 +56,8 @@ const CIRCUITOS = [
 ];
 // Lo que muestra el medidor: corriente
 // nominal y caída del alimentador de TG-1 tal como las escribe el unifilar
-// («In: 20.22 A», «%e: 0.68»). No es una medición: es el resultado del cálculo.
-const ALIMENTADOR = { corriente: "20.22", caida: "0.68" };
+// («In: 24.32 A», «%e: 0.82»). No es una medición: es el resultado del cálculo.
+const ALIMENTADOR = { corriente: "24.32", caida: "0.82" };
 const ESPACIOS_POR_LADO = 7;
 // Lado (-1 izquierda, 1 derecha) y renglón de un espacio numerado.
 const ladoDe = (n) => (n % 2 === 1 ? -1 : 1);

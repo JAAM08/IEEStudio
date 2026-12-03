@@ -167,9 +167,26 @@
   inválido y no como área capturada, y tableros marcados «No atiende
   superficie de piso». Casos de `fixtures/` revisados por Juan Antonio
   Aguilar Martínez (48 de 48).
+- Etapa de cálculo antes de la beta (decisión 0040): capacidad de barras
+  contra el interruptor que protege el tablero (408-36); base de 250-122(b)
+  sin la caída de tensión (la base ya era correcta, salvo cuando ningún
+  calibre cumplía la caída); fase más cargada en el secundario de los
+  transformadores; caída de 1F-3H con la corriente del neutro.
 - Terminales marcadas para 75 °C en circuitos de 100 A o menos
   (110-14(c)(1)(a)(4), decisión 0039): por proyecto, por tramo y en el
   cálculo rápido; el procedimiento y la memoria lo dicen.
+- Memoria más profesional (decisión 0041): portada, índice, capítulos
+  numerados y anexos; membrete, logo e imágenes guardados en el `.iees`;
+  referencias en gris; un ejemplo desarrollado por tipo de tramo y el
+  procedimiento completo como anexo opcional (Casa del Jubilado: de 55 a
+  22 páginas con membrete, croquis y anexo de falla).
+- Cuadro de cargas con catálogo por tablero (decisión 0042): tipos de carga
+  con su potencia por pieza, piezas por circuito y potencia sumada; Excel
+  en formato de entrega con resumen y una hoja por tablero.
+- Unifilar fase 3 (decisión 0043): hoja de papel (carta, doble carta,
+  90 × 60, 120 × 90, A1, A0) con marco y cajetín «sin escala»; cajetín y
+  nombres en varios renglones; DXF R2010 con bloques y atributos (R12 sigue
+  con `--r12`).
 
 ## Pendiente, en orden
 
@@ -204,16 +221,8 @@ real con revisión normal del ingeniero. Requiere:
 
 ### Cálculo
 
-- Aumento proporcional de la tierra (250-122(b)): tomar como base el menor
-  calibre que el interruptor protege, no solo el que lleva la corriente
-  (hoy da un calibre mayor del necesario, del lado seguro).
-- Capacidad de las barras del tablero contra el interruptor principal (el
-  dato se guarda y solo se usa en la falla).
-- Corriente de la fase más cargada en el secundario de un transformador
-  intermedio (la decisión 0038 la aplica en los alimentadores sin
-  transformador).
-- Caída de tensión con la corriente del neutro en circuitos 1F-3H
-  desbalanceados (hoy se calcula como lazo de la fase, sin el neutro).
+- Caída de tensión con la corriente del neutro en sistemas trifásicos
+  desbalanceados (1F-3H ya la considera, decisión 0040).
 - Decidir si la 0037 debe venir encendida en los proyectos nuevos.
 
 ### Rendimiento
@@ -227,10 +236,8 @@ real con revisión normal del ingeniero. Requiere:
 
 ### Unifilar
 
-- Fase 3: tamaños de hoja y escala (A1, A0, doble carta) en mm; bloques con
-  atributos en el DXF y versión R2010.
-- El cuadro de referencias acomoda el texto en varias líneas en vez de
-  cortarlo.
+- Diagramas grandes en varias hojas con referencias de continuidad; PDF del
+  plano independiente. Abrir el DXF R2010 en AutoCAD (decisión 0043).
 - Detalle de la fuente: apartarrayos, cortacircuitos, tipo de transformador,
   base de medición, interruptor general y conductor de acometida.
 - Confirmar con la NMX-J-136-ANCE-2019 los símbolos (cotejados con la

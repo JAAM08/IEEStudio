@@ -96,6 +96,7 @@ fn new_panel(id: &str, name: &str, parent: Option<String>) -> Panel {
         transformer: None,
         areas: vec![],
         circuits: vec![],
+        catalog: Vec::new(),
     }
 }
 
@@ -375,6 +376,7 @@ impl Doc {
             length_m: None,
             has_neutral: false,
             overrides: Overrides::default(),
+            pieces: Vec::new(),
         });
         self.selection = Selection::Circuit(panel, circuits.len() - 1);
         self.edited();

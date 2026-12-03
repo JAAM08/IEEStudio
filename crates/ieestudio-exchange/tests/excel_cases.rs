@@ -131,3 +131,84 @@ fn areas_by_type_survive_the_round_trip() {
     assert_eq!(report.errors.len(), 1, "{:?}", report.errors);
     assert_eq!(target.panels[0].areas, house.panels[0].areas);
 }
+
+/// Cuadro de cargas en formato de entrega (decisión 0042): una hoja por
+/// tablero con el catálogo, las piezas y lo calculado.
+#[test]
+fn el_cuadro_de_entrega_lleva_el_catalogo_y_lo_calculado() {
+    use calamine::{open_workbook_from_rs, Data, Reader, Xlsx};
+    use ieestudio_exchange::{installed_by_kind, SUMMARY_SHEET};
+    use ieestudio_project::CatalogItem;
+
+    let mut house = example::house();
+    let panel = &mut house.panels[0];
+    panel.catalog = vec![
+        CatalogItem {
+            name: "Lámpara 60×60".into(),
+            watts: 40.0,
+            kind: LoadKind::Lighting,
+        },
+        CatalogItem {
+            name: "Contacto doble".into(),
+            watts: 180.0,
+            kind: LoadKind::Receptacles,
+        },
+    ];
+    panel.set_pieces(0, "Lámpara 60×60", 10);
+    panel.set_pieces(0, "Contacto doble", 2);
+    let result = calculate(&house).unwrap();
+    let bytes = export_xlsx(&house, Some(&result)).unwrap();
+    let mut book: Xlsx<_> = open_workbook_from_rs(std::io::Cursor::new(bytes.clone())).unwrap();
+    let names = book.sheet_names();
+    assert_eq!(names[0], SUMMARY_SHEET);
+    let tab = format!("TAB {}", house.panels[0].id);
+    assert_eq!(names[1], tab);
+    // Las hojas de captura siguen ahí: el libro se puede volver a importar.
+    assert!(names.iter().any(|n| n == CIRCUITS_SHEET));
+
+    let range = book.worksheet_range(&tab).unwrap();
+    let text = |r: u32, c: u32| match range.get_value((r, c)) {
+        Some(Data::String(s)) => s.clone(),
+        Some(Data::Float(f)) => format!("{f}"),
+        Some(Data::Int(i)) => format!("{i}"),
+        _ => String::new(),
+    };
+    assert!(text(0, 0).starts_with("CUADRO DE CARGAS"));
+    // Encabezado: nombre de cada tipo y su potencia por pieza.
+    assert_eq!(text(8, 2), "Lámpara 60×60");
+    assert_eq!(text(9, 2), "40");
+    assert_eq!(text(8, 3), "Contacto doble");
+    assert_eq!(text(9, 3), "180");
+    // Primer circuito: posición, descripción, piezas y potencia total.
+    let first = &house.panels[0].circuits[0];
+    assert!(!text(10, 0).is_empty());
+    assert_eq!(text(10, 1), first.name);
+    assert_eq!(text(10, 2), "10");
+    assert_eq!(text(10, 3), "2");
+    assert_eq!(text(10, 4), "760");
+    // La fila del total es la del alimentador, con la carga instalada.
+    let total_row = (10..60)
+        .find(|r| text(*r, 0).starts_with("TOTAL"))
+        .expect("sin fila de total");
+    assert_eq!(text(total_row, 2), "10");
+    assert_eq!(
+        text(total_row, 4),
+        format!("{}", result.panels[0].connected_w.round())
+    );
+
+    // Carga instalada por tipo: las piezas con el tipo del catálogo.
+    let kinds = installed_by_kind(&house, &result);
+    let lighting = kinds
+        .iter()
+        .find(|(k, _)| *k == LoadKind::Lighting)
+        .map(|(_, w)| *w)
+        .unwrap();
+    assert!(lighting >= 400.0);
+
+    // Y el libro se vuelve a importar sin errores ni cambiar las potencias
+    // de los circuitos con piezas.
+    let mut again = house.clone();
+    let report = import_xlsx(&mut again, &bytes).unwrap();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(again.panels[0].circuits[0].load.power_w, Some(760.0));
+}

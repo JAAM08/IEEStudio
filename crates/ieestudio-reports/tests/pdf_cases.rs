@@ -10,8 +10,17 @@ fn project_report_renders() {
     let project = example::house();
     let result = calculate(&project).unwrap();
     let source = project_source(&project, &result);
-    // El procedimiento de C-02 viaja tal cual a la memoria.
-    assert!(source.contains("I = 1,800 / (127 · 0.90) = 15.75 A"));
+    // La memoria desarrolla un tramo de cada tipo y resume los demás
+    // (decisión 0041); el procedimiento de cada tramo va como anexo si se
+    // pide.
+    assert!(source.contains("Cálculo desarrollado por tipo de tramo"));
+    assert!(!source.contains("I = 1,800 / (127 · 0.90) = 15.75 A"));
+    let mut full = project.clone();
+    full.info.full_procedure = true;
+    let full_source = project_source(&full, &result);
+    // El procedimiento de C-02 viaja tal cual al anexo.
+    assert!(full_source.contains("I = 1,800 / (127 · 0.90) = 15.75 A"));
+    assert!(full_source.contains("Procedimiento de cálculo por tramo"));
     let pdf = project_pdf(&project, &result).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     if let Ok(path) = std::env::var("IEESTUDIO_PDF_OUT") {
@@ -61,9 +70,7 @@ fn the_composed_report_has_the_pages_of_the_pdf() {
     let page = composed.render_page(0, 1.0).unwrap();
     assert_eq!((page.width, page.height), (612, 792));
     assert_eq!(page.rgba.len(), 612 * 792 * 4);
-    let sharp = composed
-        .render_page(composed.page_count() - 1, 2.0)
-        .unwrap();
+    let sharp = composed.render_page(1, 2.0).unwrap();
     assert_eq!((sharp.width, sharp.height), (1224, 1584));
     // Fuera del documento no hay página.
     assert!(composed.render_page(composed.page_count(), 1.0).is_none());

@@ -184,7 +184,8 @@ fn minimum_lighting_is_spread_evenly() {
         step.substitution
     );
     // Con la caída con la carga capturada, la caída usa los 3,000 VA en la
-    // fase A: 3,000 / 120 = 25 A.
+    // fase A: I_A = 3,000 / 120 = 25 A, I_B = 0, y el neutro regresa los
+    // 25 A (decisión 0040): I_eq = 2 · 25 − 0 = 50 A.
     p.settings.drop_with_installed_load = true;
     let on = calculate(&p).unwrap();
     let drop = feeder(&on)
@@ -193,7 +194,10 @@ fn minimum_lighting_is_spread_evenly() {
         .find(|s| s.title == "Caída de tensión")
         .unwrap();
     assert!(
-        drop.note.as_deref().unwrap().contains("= 25.00 A:"),
+        drop.note
+            .as_deref()
+            .unwrap()
+            .contains("× 4.0000 (fase más cargada y neutro, 3k − 2) = 50.00 A:"),
         "{:?}",
         drop.note
     );

@@ -2413,6 +2413,7 @@ dependencies = [
 name = "ieestudio-project"
 version = "0.3.0-alpha.3"
 dependencies = [
+ "base64 0.22.1",
  "ieestudio-core",
  "ieestudio-electrical",
  "ieestudio-rules",

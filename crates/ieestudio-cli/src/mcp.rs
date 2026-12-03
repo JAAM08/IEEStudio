@@ -105,7 +105,7 @@ fn tools() -> Value {
     json!([
         {
             "name": "proyecto_ejemplo",
-            "description": "Devuelve un proyecto de ejemplo (casa habitación) en el formato .iees, para conocer la estructura: fuente, tableros, alimentadores, áreas y circuitos con sus cargas.",
+            "description": "Devuelve un proyecto de ejemplo (casa habitación) en el formato .iees, para conocer la estructura: fuente, tableros, alimentadores, áreas y circuitos con sus cargas. Un tablero puede llevar `catalog` [{name, watts, kind}] y sus circuitos `pieces` [{item, count}]: la potencia del circuito es entonces la suma de sus piezas.",
             "inputSchema": {"type": "object", "properties": {}}
         },
         {
@@ -148,7 +148,7 @@ fn tools() -> Value {
         },
         {
             "name": "exportar_excel",
-            "description": "Escribe el cuadro de cargas del proyecto en un libro de Excel: tableros, circuitos y resultados.",
+            "description": "Escribe el cuadro de cargas del proyecto en un libro de Excel: resumen de cargas, una hoja por tablero en formato de entrega (catálogo de cargas con piezas, potencia por fase, corrientes, ITM, conductores, caída de tensión y tubería), y las hojas de captura y resultados.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -161,13 +161,14 @@ fn tools() -> Value {
         },
         {
             "name": "exportar_dxf",
-            "description": "Escribe el diagrama unifilar del proyecto en DXF.",
+            "description": "Escribe el diagrama unifilar del proyecto en DXF R2010, con los símbolos como bloques con atributos (ID, ITM, calibre, descripción, potencia) y en la hoja que diga info.plan_sheet (Letter, Tabloid, Plan60x90, Plan90x120, A1, A0; sin ella, del tamaño del dibujo).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "proyecto": project_source()["proyecto"],
                     "ruta": project_source()["ruta"],
-                    "salida": {"type": "string", "description": "Ruta del .dxf que se escribe."}
+                    "salida": {"type": "string", "description": "Ruta del .dxf que se escribe."},
+                    "version": {"type": "string", "enum": ["R2010", "R12"], "description": "R2010 (con bloques, por omisión) o R12 (sin bloques, para programas antiguos)."}
                 },
                 "required": ["salida"]
             }
@@ -290,10 +291,20 @@ fn call(name: &str, args: &Value) -> Result<String, String> {
         "exportar_dxf" => {
             let project = load_project(args)?;
             let result = calculate(&project)?;
-            let bytes = ieestudio_diagrams::plan(&project, &result).to_dxf();
+            let diagram = ieestudio_diagrams::plan(&project, &result);
+            let r12 = args.get("version").and_then(Value::as_str) == Some("R12");
+            let bytes = if r12 {
+                diagram.to_dxf_r12()
+            } else {
+                diagram.to_dxf()
+            };
             let out = output(args)?;
             std::fs::write(out, bytes).map_err(|e| format!("no se pudo escribir {out}: {e}"))?;
-            Ok(format!("Diagrama unifilar escrito en {out}"))
+            let mut text = format!("Diagrama unifilar escrito en {out}");
+            for warning in &diagram.warnings {
+                text.push_str(&format!("\nAviso: {warning}"));
+            }
+            Ok(text)
         }
         "reglas_normativas" => {
             let profile = Profile::nom_001_sede_2012();

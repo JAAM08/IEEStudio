@@ -36,6 +36,7 @@ fn circuit(
         length_m: Some(length_m),
         has_neutral: false,
         overrides: Overrides::default(),
+        pieces: Vec::new(),
     }
 }
 
@@ -168,6 +169,7 @@ pub fn house() -> Project {
                 ),
                 pump,
             ],
+            catalog: Vec::new(),
         }],
     }
 }

@@ -56,6 +56,9 @@ pub struct Shared {
     /// Último unifilar dibujado, con la revisión del proyecto y el modo: se
     /// reconstruye solo cuando cambian, no en cada cuadro.
     diagram_cache: Option<(u64, Mode, std::rc::Rc<ieestudio_diagrams::Diagram>)>,
+    /// Un panel pidió elegir un archivo (el logo o una imagen de la memoria):
+    /// la app abre el selector en el siguiente cuadro.
+    pub pick: Option<crate::files::Purpose>,
 }
 
 impl Shared {
@@ -82,6 +85,7 @@ impl Shared {
             navigator_drawer: false,
             inspector_drawer: false,
             preview: report::Preview::default(),
+            pick: None,
         }
     }
 }

@@ -43,6 +43,7 @@ pub fn lighting(id: &str, kind: CircuitKind, phases: &[Phase], watts: f64) -> Ci
             nonlinear: Some(false),
             ..Overrides::default()
         },
+        pieces: Vec::new(),
     }
 }
 
@@ -75,6 +76,7 @@ pub fn motor(id: &str, name: &str, hp: &str) -> Circuit {
             nonlinear: Some(false),
             ..Overrides::default()
         },
+        pieces: Vec::new(),
     }
 }
 
@@ -109,6 +111,7 @@ pub fn board(id: &str, parent: Option<&str>, kind: CircuitKind) -> Panel {
         no_floor_area: false,
         transformer: None,
         circuits: vec![],
+        catalog: Vec::new(),
     }
 }
 

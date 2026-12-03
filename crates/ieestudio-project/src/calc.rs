@@ -161,6 +161,11 @@ pub struct Run {
     pub parallel_auto: bool,
     pub current_carrying_conductors: u32,
     pub allowable_ampacity_a: f64,
+    /// Factor de corrección de la ampacidad: temperatura ambiente por
+    /// agrupamiento (310-15(b)(2)(a) y 310-15(b)(3)(a)).
+    pub correction_factor: f64,
+    /// Temperatura de la columna de terminales, en °C (110-14(c)).
+    pub terminal_c: f64,
     pub grounding_size: Size,
     pub conduit: Option<ConduitChoice>,
     pub drop_v: f64,
@@ -343,14 +348,17 @@ struct RunSpec<'a> {
     /// Corriente de la fase más cargada de un alimentador desbalanceado
     /// (decisión 0038). `None` si está balanceado o no aplica.
     phase_factor: Option<PhaseFactor>,
+    /// Las corrientes de `given` ya traen la fase más cargada (el secundario
+    /// de un transformador): no se vuelven a escalar.
+    phase_in_given: bool,
 }
 
 /// Un alimentador de dos o tres fases con carga desigual: cada conductor de
 /// fase lleva la corriente de su fase, y el más cargado manda (decisión 0038).
 #[derive(Debug, Clone, Copy)]
-struct PhaseFactor {
+pub(crate) struct PhaseFactor {
     /// Factor que se aplica: `1 + (k_fases − 1) · r`, mayor que 1.
-    k: f64,
+    pub(crate) k: f64,
     /// `n · S_máx / ΣS` de la carga conectada.
     phase_k: f64,
     /// Parte de la carga calculada que es carga capturada (`r`): la mínima
@@ -368,7 +376,11 @@ struct PhaseFactor {
 
 /// Factor de la fase más cargada de un alimentador. `None` si tiene una sola
 /// fase, si no hay carga o si las fases están balanceadas.
-fn phase_factor(kind: CircuitKind, phase_va: &[f64; 3], captured: f64) -> Option<PhaseFactor> {
+pub(crate) fn phase_factor(
+    kind: CircuitKind,
+    phase_va: &[f64; 3],
+    captured: f64,
+) -> Option<PhaseFactor> {
     let phases = poles(kind);
     if phases < 2 {
         return None;
@@ -397,6 +409,92 @@ fn phase_factor(kind: CircuitKind, phase_va: &[f64; 3], captured: f64) -> Option
         phases,
         phase: ['A', 'B', 'C'][slot],
     })
+}
+
+/// Capacidad de las barras contra el interruptor que protege el tablero
+/// (408-36, decisión 0040). `None` sin el dato de las barras: no es
+/// obligatorio capturarlo, y sin él no se afirma nada.
+fn bus_check(profile: &Profile, panel: &Panel, breaker_a: f64) -> Option<Check> {
+    let bus_a = panel.board.bus_a?;
+    let plain = crate::procedure::plain;
+    let complies = breaker_a <= bus_a + 1e-9;
+    Some(Check {
+        name: "Capacidad de barras".into(),
+        status: if complies {
+            Status::Complies
+        } else {
+            Status::Fails
+        },
+        detail: if complies {
+            format!(
+                "el interruptor de {} A que protege el tablero no excede sus barras de {} A",
+                plain(breaker_a),
+                plain(bus_a)
+            )
+        } else {
+            format!(
+                "el interruptor de {} A que protege el tablero excede sus barras de {} A: usa barras de {} A o más, o un interruptor de {} A o menos (regla general; si el tablero es equipo de acometida con varios medios de desconexión, revisa la excepción aparte)",
+                plain(breaker_a),
+                plain(bus_a),
+                plain(breaker_a),
+                plain(bus_a)
+            )
+        },
+        references: vec![profile.reference(Rule::PanelboardProtection)],
+    })
+}
+
+/// Paso del procedimiento de la fase más cargada (decisión 0038).
+pub(crate) fn phase_step(
+    profile: &Profile,
+    f: &PhaseFactor,
+    balanced_a: f64,
+    nominal_a: f64,
+) -> Step {
+    Step {
+            title: "Fase más cargada".into(),
+            formula: Some(if f.captured < 1.0 {
+                "k = 1 + (n · S_máx / ΣS − 1) · r;  I = I_balanceada · k".into()
+            } else {
+                "k = n · S_máx / ΣS;  I = I_balanceada · k".into()
+            }),
+            substitution: if f.captured < 1.0 {
+                format!(
+                    "n · S_máx / ΣS = {} × {} VA / {} VA = {:.4};  k = 1 + {:.4} × {:.4} = {:.4};  I = {:.2} A × {:.4} = {:.2} A",
+                    f.phases,
+                    crate::procedure::plain(f.max_va.round()),
+                    crate::procedure::plain(f.total_va.round()),
+                    f.phase_k,
+                    f.phase_k - 1.0,
+                    f.captured,
+                    f.k,
+                    balanced_a,
+                    f.k,
+                    nominal_a
+                )
+            } else {
+                format!(
+                    "k = {} × {} VA / {} VA = {:.4};  I = {:.2} A × {:.4} = {:.2} A",
+                    f.phases,
+                    crate::procedure::plain(f.max_va.round()),
+                    crate::procedure::plain(f.total_va.round()),
+                    f.k,
+                    balanced_a,
+                    f.k,
+                    nominal_a
+                )
+            },
+            note: Some(format!(
+                "Las fases llevan carga distinta: cada conductor de fase se dimensiona con la corriente de su fase, y manda la fase {}. La carga por fase es la conectada; el desbalance se aplica a la carga calculada{}.",
+                f.phase,
+                if f.captured < 1.0 {
+                    " que viene de la conectada (r); lo que agrega la mínima por área de 220-12 no está en ninguna fase y se reparte por igual"
+                } else {
+                    ""
+                }
+            )),
+            references: vec![profile.reference(Rule::DesignCurrent)],
+    }
 }
 
 /// Corriente para la caída de tensión de un alimentador cuando la carga
@@ -560,7 +658,7 @@ fn governing_label(g: Governing) -> &'static str {
         Governing::Ampacity => "ampacidad",
         Governing::Protection => "protección",
         Governing::VoltageDrop => "caída de tensión",
-        Governing::UserMinimum => "mínimo del usuario",
+        Governing::UserMinimum => "mínimo del proyecto",
     }
 }
 
@@ -701,14 +799,15 @@ fn size_run_n(
     };
     // Fase más cargada (decisión 0038): todas las corrientes del tramo se
     // escalan por el mismo factor; la nominal balanceada queda en su paso.
-    let balanced_a = nominal_a;
     let k = spec.phase_factor.map_or(1.0, |f| f.k);
+    let scale = if spec.phase_in_given { 1.0 } else { k };
     let (nominal_a, continuous_a, noncontinuous_a, design_a) = (
-        nominal_a * k,
-        continuous_a * k,
-        noncontinuous_a * k,
-        design_a * k,
+        nominal_a * scale,
+        continuous_a * scale,
+        noncontinuous_a * scale,
+        design_a * scale,
     );
+    let balanced_a = nominal_a / k;
     let motor_protection = given.is_some_and(|g| g.motor_protection);
     // Terminales marcadas para 75 °C: del tramo o del proyecto (decisión 0039).
     let terminals_75c = ov.terminals_75c.unwrap_or(settings.terminals_75c);
@@ -737,9 +836,25 @@ fn size_run_n(
 
     // Con la carga capturada (decisión 0037), la caída usa esa carga con
     // todo su desbalance: la mínima por área no está en ninguna fase.
-    let drop_current_a = match spec.drop_current {
-        Some(d) => balanced_a * d.ratio * spec.phase_factor.map_or(1.0, |f| f.phase_k),
-        None => nominal_a,
+    // En 1F-3H con neutro y fases desiguales, el neutro lleva I_A − I_B y la
+    // caída de la fase más cargada al neutro es (2·I_A − I_B)·Z·L / 120
+    // (decisión 0040): con I_A = I·k e I_B = I·(2 − k), la corriente
+    // equivalente es I·(3k − 2).
+    let split_neutral = system.topology == Some(ieestudio_core::Topology::SinglePhaseThreeWire)
+        && spec.kind == CircuitKind::LineToLine
+        && has_neutral;
+    let loop_factor = |k: f64| if split_neutral { 3.0 * k - 2.0 } else { k };
+    let drop_current_a = match (spec.drop_current, spec.phase_factor) {
+        (Some(d), f) => balanced_a * d.ratio * loop_factor(f.map_or(1.0, |f| f.phase_k)),
+        (None, Some(f)) => balanced_a * loop_factor(f.k),
+        (None, None) => nominal_a,
+    };
+    let neutral_note = match spec.phase_factor {
+        Some(_) if split_neutral => Some(format!(
+            "Con fases desiguales en 1F-3H, el neutro lleva I_A − I_B y su caída se suma a la de la fase más cargada: I_eq = 2·I_A − I_B = {:.2} A.",
+            drop_current_a
+        )),
+        _ => None,
     };
     let drop_input = VoltageDropInput {
         kind: spec.kind,
@@ -788,13 +903,16 @@ fn size_run_n(
     let (conductor, grounding_size) = match (&ov.size, &recommended) {
         (Some(forced), _) => {
             let conductor = check_conductor(profile, &sizing, forced, breaker_a)?;
-            let base = recommended.as_ref().map_or(forced, |r| &r.ampacity_size);
+            // Base de 250-122(b): el menor calibre que cumple ampacidad y
+            // protección, aunque ninguno cumpla la caída (BT-05).
+            let base = ieestudio_electrical::sizing::grounding_base(profile, &sizing, breaker_a)
+                .unwrap_or_else(|| forced.clone());
             let grounding = equipment_grounding(
                 profile,
                 breaker_a,
                 settings.material,
                 settings.material == material,
-                base,
+                &base,
                 forced,
             )?;
             (conductor, grounding.size)
@@ -820,51 +938,8 @@ fn size_run_n(
             balanced_a,
         )],
     };
-    if let Some(f) = spec.phase_factor {
-        steps.push(Step {
-            title: "Fase más cargada".into(),
-            formula: Some(if f.captured < 1.0 {
-                "k = 1 + (n · S_máx / ΣS − 1) · r;  I = I_balanceada · k".into()
-            } else {
-                "k = n · S_máx / ΣS;  I = I_balanceada · k".into()
-            }),
-            substitution: if f.captured < 1.0 {
-                format!(
-                    "n · S_máx / ΣS = {} × {} VA / {} VA = {:.4};  k = 1 + {:.4} × {:.4} = {:.4};  I = {:.2} A × {:.4} = {:.2} A",
-                    f.phases,
-                    crate::procedure::plain(f.max_va.round()),
-                    crate::procedure::plain(f.total_va.round()),
-                    f.phase_k,
-                    f.phase_k - 1.0,
-                    f.captured,
-                    f.k,
-                    balanced_a,
-                    f.k,
-                    nominal_a
-                )
-            } else {
-                format!(
-                    "k = {} × {} VA / {} VA = {:.4};  I = {:.2} A × {:.4} = {:.2} A",
-                    f.phases,
-                    crate::procedure::plain(f.max_va.round()),
-                    crate::procedure::plain(f.total_va.round()),
-                    f.k,
-                    balanced_a,
-                    f.k,
-                    nominal_a
-                )
-            },
-            note: Some(format!(
-                "Las fases llevan carga distinta: cada conductor de fase se dimensiona con la corriente de su fase, y manda la fase {}. La carga por fase es la conectada; el desbalance se aplica a la carga calculada{}.",
-                f.phase,
-                if f.captured < 1.0 {
-                    " que viene de la capturada (r); lo que agrega la mínima por área de 220-12 no está en ninguna fase y se reparte por igual"
-                } else {
-                    ""
-                }
-            )),
-            references: vec![profile.reference(Rule::DesignCurrent)],
-        });
+    if let Some(f) = spec.phase_factor.filter(|_| !spec.phase_in_given) {
+        steps.push(phase_step(profile, &f, balanced_a, nominal_a));
     }
     if let Some(reason) = parallel_reason {
         steps.push(Step {
@@ -872,7 +947,7 @@ fn size_run_n(
             formula: None,
             substitution: format!("{n} conductores por fase"),
             note: Some(format!(
-                "Propuesto por IEEStudio: {reason}. Se permiten desde {} AWG; un juego completo por tubo.",
+                "Se usan conductores en paralelo: {reason}. Se permiten desde {} AWG; un juego completo por tubo.",
                 profile.parameters.smallest_parallel_size
             )),
             references: vec![profile.reference(Rule::Parallel)],
@@ -1063,17 +1138,37 @@ fn size_run_n(
         spec.drop_limit_percent,
         Some(spec.drop_rule),
     );
+    if let Some(note) = &neutral_note {
+        if let Some(step) = drop_procedure
+            .iter_mut()
+            .find(|s| s.title == "Caída de tensión")
+        {
+            step.note = Some(match step.note.take() {
+                Some(previous) => format!("{previous} {note}"),
+                None => note.clone(),
+            });
+        }
+    }
     if let Some(d) = spec.drop_current {
         if let Some(step) = drop_procedure
             .iter_mut()
             .find(|s| s.title == "Caída de tensión")
         {
-            let phase = spec
-                .phase_factor
-                .map(|f| format!(" × {:.4} (fase más cargada)", f.phase_k))
-                .unwrap_or_default();
+            let multiplier = drop_current_a / (balanced_a * d.ratio);
+            let phase = if (multiplier - 1.0).abs() > 1e-9 {
+                format!(
+                    " × {multiplier:.4} ({})",
+                    if split_neutral {
+                        "fase más cargada y neutro, 3k − 2"
+                    } else {
+                        "fase más cargada"
+                    }
+                )
+            } else {
+                String::new()
+            };
             let note = format!(
-                "I = {:.2} A × {} VA / {} VA{phase} = {:.2} A: corriente de la carga capturada, sin lo que agrega la mínima por área de 220-12. La mínima sí dimensiona el conductor y la protección (criterio del proyecto).",
+                "I = {:.2} A × {} VA / {} VA{phase} = {:.2} A: corriente de la carga conectada, sin lo que agrega la mínima por área de 220-12. La mínima sí dimensiona el conductor y la protección (criterio del proyecto).",
                 balanced_a,
                 crate::procedure::plain(d.installed_va.round()),
                 crate::procedure::plain(d.demanded_va.round()),
@@ -1115,6 +1210,8 @@ fn size_run_n(
         parallel_auto: parallel_reason.is_some(),
         current_carrying_conductors,
         allowable_ampacity_a: conductor.allowable_ampacity_a,
+        correction_factor: conductor.temperature_factor * conductor.bundling_factor,
+        terminal_c: conductor.terminal_rating.celsius(),
         grounding_size,
         conduit,
         drop_v: drop.drop_v,
@@ -1578,6 +1675,7 @@ impl<'a> Context<'a> {
                     motors,
                     *r,
                     "primario",
+                    None,
                 )
                 .map(Some)
             }),
@@ -1647,6 +1745,7 @@ impl<'a> Context<'a> {
                             given,
                             drop_current,
                             phase_factor,
+                            phase_in_given: false,
                         },
                     )
                 });
@@ -1663,6 +1762,11 @@ impl<'a> Context<'a> {
             let mut extra = vec![demand.check.clone()];
             if let Ok((run, _)) = &mut outcome {
                 run.steps.splice(0..0, demand.steps.iter().cloned());
+                // Sin transformador, el interruptor del alimentador protege
+                // las barras del tablero (408-36, decisión 0040).
+                if transformer.is_none() {
+                    extra.extend(bus_check(self.profile, panel, run.breaker_a));
+                }
                 if let (Some(t), Some(Ok(r))) = (transformer, &primary_rating) {
                     extra.push(crate::transformer::protection_check(
                         self.profile,
@@ -1732,6 +1836,18 @@ impl<'a> Context<'a> {
             } else if has_load {
                 let length = run_length(t.secondary_length_m, "de los conductores del secundario");
                 let secondary_kind = bars.clone();
+                // Fase más cargada en el secundario (decisión 0038).
+                let secondary_phase = match (&secondary_kind, load.phases_assigned) {
+                    (Ok(kind), true) => {
+                        let captured = if demand.demanded_va > 0.0 {
+                            (installed.demanded_va / demand.demanded_va).min(1.0)
+                        } else {
+                            1.0
+                        };
+                        crate::calc::phase_factor(*kind, &load.phase_va, captured)
+                    }
+                    _ => None,
+                };
                 let given_s = sec_rating.clone().and_then(|r| {
                     motors_given(&bus_system).and_then(|motors| {
                         crate::transformer::side_given(
@@ -1744,6 +1860,7 @@ impl<'a> Context<'a> {
                             motors,
                             r,
                             "secundario",
+                            secondary_phase,
                         )
                     })
                 });
@@ -1768,7 +1885,8 @@ impl<'a> Context<'a> {
                                 upstream_drop_percent: 0.0,
                                 given: Some(given_s),
                                 drop_current: None,
-                                phase_factor: None,
+                                phase_factor: secondary_phase,
+                                phase_in_given: true,
                             },
                         )
                     })
@@ -1802,6 +1920,7 @@ impl<'a> Context<'a> {
                     },
                 );
                 if t.secondary_protection {
+                    extra.extend(bus_check(self.profile, panel, run.breaker_a));
                     if let Ok(r) = &sec_rating {
                         extra.push(crate::transformer::protection_check(
                             self.profile,
@@ -1883,6 +2002,7 @@ impl<'a> Context<'a> {
                                 given,
                                 drop_current: None,
                                 phase_factor: None,
+                                phase_in_given: false,
                             },
                         )
                     });

@@ -1,6 +1,9 @@
 //! Intercambio de datos de IEEStudio con otros programas.
 //!
-//! El cuadro de cargas se exporta a un libro de Excel con tres hojas:
+//! El cuadro de cargas se exporta a un libro de Excel. Con el proyecto
+//! calculado, el libro empieza con el entregable (decisión 0042): «Resumen
+//! de cargas» y una hoja por tablero con su catálogo de cargas, piezas,
+//! potencias, protecciones, conductores y caída de tensión. Le siguen
 //! «Tableros» y «Cuadro de cargas», con los datos que captura el usuario, y
 //! «Resultados», con lo que calculó el programa. Las dos primeras se pueden
 //! llenar o corregir en Excel y volver a importar: así se captura un proyecto
@@ -18,6 +21,9 @@ use ieestudio_project::{
     Circuit, CompressorLoad, Demand, Feeder, Load, LoadKind, MotorLoad, Overrides, Panel, Phase,
     Project, ProjectResult, RunResult,
 };
+mod cuadro;
+pub use cuadro::{installed_by_kind, SUMMARY_SHEET};
+
 use rust_xlsxwriter::{DataValidation, Format, FormatAlign, Workbook, Worksheet, XlsxError};
 
 pub const PANELS_SHEET: &str = "Tableros";
@@ -159,10 +165,17 @@ const RESULT_COLUMNS: [(&str, f64); 14] = [
 ];
 
 fn header(sheet: &mut Worksheet, columns: &[(&str, f64)]) -> Result<(), XlsxError> {
+    // Mismo estilo que el cuadro de entrega: Arial, azul marino y bordes.
     let bold = Format::new()
+        .set_font_name("Arial")
+        .set_font_size(9)
         .set_bold()
-        .set_background_color("#E9ECEF")
+        .set_font_color(rust_xlsxwriter::Color::White)
+        .set_background_color(rust_xlsxwriter::Color::RGB(0x1F3864))
+        .set_border(rust_xlsxwriter::FormatBorder::Thin)
+        .set_border_color(rust_xlsxwriter::Color::RGB(0x7F7F7F))
         .set_align(FormatAlign::Center)
+        .set_align(FormatAlign::VerticalCenter)
         .set_text_wrap();
     for (c, (name, width)) in columns.iter().enumerate() {
         sheet.write_string_with_format(0, c as u16, *name, &bold)?;
@@ -170,19 +183,50 @@ fn header(sheet: &mut Worksheet, columns: &[(&str, f64)]) -> Result<(), XlsxErro
     }
     sheet.set_row_height(0, 30)?;
     sheet.set_freeze_panes(1, 0)?;
+    sheet.set_screen_gridlines(false);
+    sheet.set_repeat_rows(0, 0)?;
+    sheet.set_landscape();
+    sheet.set_paper_size(1);
+    sheet.set_print_fit_to_pages(1, 0);
     Ok(())
 }
 
+/// Celda de las hojas de captura y resultados: Arial 9 con borde.
+fn cell() -> Format {
+    Format::new()
+        .set_font_name("Arial")
+        .set_font_size(9)
+        .set_border(rust_xlsxwriter::FormatBorder::Thin)
+        .set_border_color(rust_xlsxwriter::Color::RGB(0x7F7F7F))
+        .set_align(FormatAlign::VerticalCenter)
+        .set_text_wrap()
+}
+
 fn number(sheet: &mut Worksheet, row: u32, col: u16, value: Option<f64>) -> Result<(), XlsxError> {
-    if let Some(v) = value {
-        sheet.write_number(row, col, v)?;
-    }
+    let format = cell().set_align(FormatAlign::Center);
+    match value {
+        Some(v) => sheet.write_number_with_format(row, col, v, &format)?,
+        None => sheet.write_blank(row, col, &format)?,
+    };
     Ok(())
 }
 
 fn text(sheet: &mut Worksheet, row: u32, col: u16, value: &str) -> Result<(), XlsxError> {
-    if !value.is_empty() {
-        sheet.write_string(row, col, value)?;
+    let format = cell();
+    if value.is_empty() {
+        sheet.write_blank(row, col, &format)?;
+    } else {
+        sheet.write_string_with_format(row, col, value, &format)?;
+    }
+    Ok(())
+}
+
+/// Bordes en las celdas vacías de una fila, para que la tabla se vea
+/// completa.
+fn frame_row(sheet: &mut Worksheet, row: u32, columns: usize) -> Result<(), XlsxError> {
+    let format = cell();
+    for c in 0..columns as u16 {
+        sheet.write_blank(row, c, &format)?;
     }
     Ok(())
 }
@@ -195,12 +239,16 @@ pub fn export_xlsx(project: &Project, result: Option<&ProjectResult>) -> Result<
 
 fn build(project: &Project, result: Option<&ProjectResult>) -> Result<Vec<u8>, XlsxError> {
     let mut book = Workbook::new();
+    if let Some(result) = result {
+        cuadro::write(&mut book, project, result)?;
+    }
 
     let sheet = book.add_worksheet();
     sheet.set_name(PANELS_SHEET)?;
     header(sheet, &PANEL_COLUMNS)?;
     for (i, panel) in project.panels.iter().enumerate() {
         let r = i as u32 + 1;
+        frame_row(sheet, r, PANEL_COLUMNS.len())?;
         text(sheet, r, 0, &panel.id)?;
         text(sheet, r, 1, &panel.name)?;
         text(sheet, r, 2, panel.parent.as_deref().unwrap_or(""))?;
@@ -219,6 +267,7 @@ fn build(project: &Project, result: Option<&ProjectResult>) -> Result<Vec<u8>, X
     for panel in &project.panels {
         for c in &panel.circuits {
             let load = &c.load;
+            frame_row(sheet, r, CIRCUIT_COLUMNS.len())?;
             text(sheet, r, 0, &panel.id)?;
             text(sheet, r, 1, &c.id)?;
             text(sheet, r, 2, &c.name)?;
@@ -267,6 +316,7 @@ fn build(project: &Project, result: Option<&ProjectResult>) -> Result<Vec<u8>, X
                 .chain(panel.secondary.iter().map(|s| ("SEC".to_string(), s)))
                 .chain(panel.circuits.iter().map(|c: &RunResult| (c.id.clone(), c)));
             for (id, item) in rows {
+                frame_row(sheet, r, RESULT_COLUMNS.len())?;
                 text(sheet, r, 0, &panel.id)?;
                 text(sheet, r, 1, &id)?;
                 text(sheet, r, 2, &item.name)?;
@@ -484,6 +534,11 @@ pub fn import_xlsx(project: &mut Project, bytes: &[u8]) -> Result<ImportReport, 
     let profile = ieestudio_rules::Profile::by_id(&project.profile)
         .ok_or_else(|| format!("perfil normativo desconocido: «{}»", project.profile))?;
     import_circuits(project, profile, &sheet, &mut report);
+    // Los circuitos con piezas del catálogo conservan la potencia de sus
+    // piezas aunque el libro traiga otra (decisión 0042).
+    for panel in &mut project.panels {
+        panel.sync_catalog();
+    }
     Ok(report)
 }
 
@@ -507,6 +562,7 @@ fn new_panel(id: &str) -> Panel {
         transformer: None,
         areas: vec![],
         circuits: vec![],
+        catalog: Vec::new(),
     }
 }
 
@@ -647,6 +703,7 @@ fn import_circuits(
                 length_m: None,
                 has_neutral: false,
                 overrides: Overrides::default(),
+                pieces: Vec::new(),
             },
         };
         match apply_row(&mut circuit, profile, sheet, row) {

@@ -157,14 +157,14 @@ fn tiered(load: f64, tiers: &[&DemandTier]) -> (f64, String) {
 
 /// Nota del procedimiento de un subtablero sin área cuando el proyecto
 /// verifica la mínima de 220-12 en el alimentador general (decisión 0037).
-pub(crate) const AT_SOURCE_NOTE: &str = "Sin la mínima por área (220-12) en este tablero: por criterio del proyecto se verifica con el área total en el alimentador que sale de la fuente. Aquí se usa la carga capturada.";
+pub(crate) const AT_SOURCE_NOTE: &str = "Sin la mínima por área (220-12) en este tablero: por criterio del proyecto se verifica con el área total en el alimentador que sale de la fuente. Aquí se usa la carga conectada.";
 
 /// Nota del procedimiento de un tablero que no atiende superficie de piso.
-pub(crate) const NOT_APPLICABLE_NOTE: &str = "Sin la mínima por área (220-12): el usuario indicó que este tablero no atiende superficie de piso. Se usa la carga capturada.";
+pub(crate) const NOT_APPLICABLE_NOTE: &str = "Sin la mínima por área (220-12): el tablero no atiende superficie de piso. Se usa la carga conectada.";
 
 /// Lo mismo, en la verificación «Carga del alimentador».
 pub(crate) const NOT_APPLICABLE_DETAIL: &str =
-    "la mínima de alumbrado por área (220-12) no aplica: el tablero no atiende superficie de piso (lo indicó el usuario)";
+    "la mínima de alumbrado por área (220-12) no aplica: el tablero no atiende superficie de piso";
 
 /// Lo mismo, en la verificación «Carga del alimentador».
 pub(crate) const AT_SOURCE_DETAIL: &str =
@@ -348,12 +348,12 @@ pub(crate) fn feeder_demand(
             );
             minimum_note = Some(if min.lighting_va > general.va {
                 format!(
-                    "{detail}. Es mayor que la capturada ({} VA): se usa la mínima.",
+                    "{detail}. Es mayor que la conectada ({} VA): se usa la mínima.",
                     va(general.va)
                 )
             } else {
                 format!(
-                    "{detail}. Se usa la capturada ({} VA), que es mayor.",
+                    "{detail}. Se usa la conectada ({} VA), que es mayor.",
                     va(general.va)
                 )
             });
@@ -416,7 +416,7 @@ pub(crate) fn feeder_demand(
                     if min.receptacles_va > part.va {
                         "la mínima"
                     } else {
-                        "la capturada, que es mayor"
+                        "la conectada, que es mayor"
                     }
                 ),
             ));
@@ -701,7 +701,7 @@ pub(crate) fn outlet_check(
             Status::Fails
         },
         detail: format!(
-            "{} VA capturados; mínimo {outlets} × {} VA = {} VA",
+            "{} VA conectados; mínimo {outlets} × {} VA = {} VA",
             va(load_va),
             plain(unit),
             va(minimum)

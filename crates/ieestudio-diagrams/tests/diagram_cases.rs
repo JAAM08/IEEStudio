@@ -34,6 +34,7 @@ fn industrial() -> Project {
             transformer: None,
             areas: vec![],
             circuits: vec![],
+            catalog: Vec::new(),
         },
         Panel {
             board: Default::default(),
@@ -79,7 +80,9 @@ fn industrial() -> Project {
                     nonlinear: Some(false),
                     ..Overrides::default()
                 },
+                pieces: Vec::new(),
             }],
+            catalog: Vec::new(),
         },
     ];
     project
@@ -237,14 +240,14 @@ fn many_circuits_wrap_into_rows() {
     assert_eq!(wide.hotspots.len(), 1 + 36);
 }
 
-/// El DXF lleva las mismas líneas y textos que el diagrama, con el eje Y
-/// hacia arriba, en Windows-1252.
+/// El DXF R12 lleva las mismas líneas y textos que el diagrama, con el eje
+/// Y hacia arriba, en Windows-1252.
 #[test]
 fn dxf_has_every_line_and_text() {
     let project = ieestudio_project::example::house();
     let result = ieestudio_project::calculate(&project).unwrap();
     let diagram = ieestudio_diagrams::plan(&project, &result);
-    let dxf = diagram.to_dxf();
+    let dxf = diagram.to_dxf_r12();
     // El límite de los tableros va con línea discontinua.
     let text_all: String = dxf.iter().map(|&b| char::from(b)).collect();
     assert!(text_all.contains("\n  6\nDASHED\n"));

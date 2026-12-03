@@ -34,6 +34,7 @@ fn circuit(id: String, kind: LoadKind, va: f64) -> Circuit {
             nonlinear: Some(false),
             ..Overrides::default()
         },
+        pieces: Vec::new(),
     }
 }
 
@@ -101,6 +102,7 @@ fn feeder_load_cases() {
                 })
                 .unwrap_or_default(),
             circuits,
+            catalog: Vec::new(),
         }];
         let result = calculate(&project).unwrap();
         let panel = &result.panels[0];

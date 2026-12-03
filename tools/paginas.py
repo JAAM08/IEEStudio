@@ -205,7 +205,7 @@ PIEZAS = [
      "Conductor de puesta a tierra de cada circuito y alimentador, con el incremento proporcional si las fases se sobredimensionan, y conductor al electrodo de la acometida.",
      "Tabla 250-122; 250-122(b); Tabla 250-66", "funciones/#calculos"),
     ("medicion", "Caída de tensión",
-     "Por impedancia, con la resistencia y reactancia de la Tabla 9, por tramo y acumulada desde la fuente. La pantalla no es una medición: muestra lo que IEEStudio calcula para el alimentador de TG-1 del ejemplo, In 20.22 A y %e 0.68, como en su unifilar.",
+     "Por impedancia, con la resistencia y reactancia de la Tabla 9, por tramo y acumulada desde la fuente. La pantalla no es una medición: muestra lo que IEEStudio calcula para el alimentador de TG-1 del ejemplo, In 24.32 A y %e 0.82, como en su unifilar.",
      "Capítulo 10, Tabla 9; 210-19(a)(1) nota 4; 215-2(a)(1) nota 2", "funciones/#calculos"),
 ]
 
@@ -704,8 +704,8 @@ def proc_card(p):
           </li>
           <li>
             <h3>Caída acumulada desde la fuente</h3>
-            <p class="s">e total = 0.68 + 4.37 = <span class="mal">5.05 %</span></p>
-            <p class="n">5.05 % es mayor que el límite de 5.00 %.</p>
+            <p class="s">e total = 0.82 + 4.37 = <span class="mal">5.18 %</span></p>
+            <p class="n">5.18 % es mayor que el límite de 5.00 %.</p>
             <p class="ref">NOM-001-SEDE-2012: 210-19(a)(1), nota 4; 215-2(a)(1), nota 2</p>
           </li>
         </ol>
@@ -767,7 +767,7 @@ funciones = head(p, "Herramientas", "Qué calcula IEEStudio, cómo muestra cada 
         <div class="veredicto-c mal">
           <span class="nombre">{icon(p, "i-fail")}No cumple</span>
           <p>Al menos una verificación falla. Dice cuál y cómo corregirla.</p>
-          <p class="eg">C-04: caída acumulada de <span class="mono">5.05 %</span> de <span class="mono">5.00 %</span>.</p>
+          <p class="eg">C-04: caída acumulada de <span class="mono">5.18 %</span> de <span class="mono">5.00 %</span>.</p>
         </div>
         <div class="veredicto-c pend">
           <span class="nombre">{icon(p, "i-pending")}Sin evaluar</span>

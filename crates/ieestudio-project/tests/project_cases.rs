@@ -193,6 +193,7 @@ fn industrial() -> Project {
             transformer: None,
             areas: vec![],
             circuits: vec![],
+            catalog: Vec::new(),
         },
         Panel {
             board: Default::default(),
@@ -238,7 +239,9 @@ fn industrial() -> Project {
                     nonlinear: Some(false),
                     ..Overrides::default()
                 },
+                pieces: Vec::new(),
             }],
+            catalog: Vec::new(),
         },
     ];
     project
@@ -525,6 +528,7 @@ fn motor_circuit(id: &str, hp: &str, length_m: f64) -> Circuit {
             nonlinear: Some(false),
             ..Overrides::default()
         },
+        pieces: Vec::new(),
     }
 }
 
@@ -556,6 +560,7 @@ fn motor_panel() -> Project {
             nonlinear: Some(false),
             ..Overrides::default()
         },
+        pieces: Vec::new(),
     };
     project.panels = vec![Panel {
         board: Default::default(),
@@ -588,6 +593,7 @@ fn motor_panel() -> Project {
             motor_circuit("M-15", "15", 10.0),
             lighting,
         ],
+        catalog: Vec::new(),
     }];
     project
 }
@@ -1116,7 +1122,7 @@ fn fault_with_the_minimum_impedance_of_the_standard() {
     let issue = study.source_issue.as_ref().unwrap();
     assert_eq!(issue.kind, ieestudio_project::fault::IssueKind::Incomplete);
     assert!(
-        issue.reason.contains("captura la impedancia de placa"),
+        issue.reason.contains("falta la impedancia de placa"),
         "{}",
         issue.reason
     );

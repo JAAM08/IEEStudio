@@ -883,6 +883,8 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
         );
     }
 
+    changed |= catalog_inputs(ui, p, panel, i);
+
     section(ui, p, "Áreas que atiende");
     ui.label(
         muted(
@@ -960,6 +962,90 @@ pub(crate) fn feeder_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: us
     }
     if show_secondary {
         doc.selection = Selection::Secondary(i);
+    }
+    changed
+}
+
+/// Catálogo de cargas del tablero (decisión 0042): cada tipo de luminaria,
+/// contacto o equipo con su potencia. Los circuitos capturan sus piezas.
+fn catalog_inputs(
+    ui: &mut egui::Ui,
+    p: &Palette,
+    panel: &mut ieestudio_project::Panel,
+    i: usize,
+) -> bool {
+    let mut changed = false;
+    section(ui, p, "Catálogo de cargas");
+    ui.label(
+        muted(
+            p,
+            "Tipos de carga del tablero con su potencia por pieza. En cada circuito se capturan cuántas piezas lleva y la potencia se suma sola; el cuadro de cargas de Excel lleva una columna por tipo.",
+        )
+        .size(crate::theme::FOOT),
+    );
+    let mut remove = None;
+    let mut rename: Option<(String, String)> = None;
+    let names: Vec<String> = panel.catalog.iter().map(|x| x.name.clone()).collect();
+    for (k, item) in panel.catalog.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let mut name = item.name.clone();
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut name)
+                    .hint_text("Nombre")
+                    .desired_width(140.0),
+            );
+            // El nombre es la clave de las piezas: no vacío ni repetido.
+            if edit.changed()
+                && !name.trim().is_empty()
+                && !names
+                    .iter()
+                    .enumerate()
+                    .any(|(j, other)| j != k && other == &name)
+            {
+                rename = Some((item.name.clone(), name));
+            }
+            changed |= number(ui, &mut item.watts, 1.0, 0.0, 1.0e6, " W");
+            if ui
+                .small_button(icon::TRASH)
+                .on_hover_text("Quitar el tipo y sus piezas de los circuitos")
+                .clicked()
+            {
+                remove = Some(k);
+            }
+        });
+        property(ui, p, "Tipo", |ui| {
+            changed |= combo(ui, ("catalogo-tipo", i, k), &mut item.kind, &LOAD_KINDS);
+        })
+        .on_hover_text("Para el resumen de carga instalada por tipo. La demanda del alimentador usa el tipo de cada circuito.");
+        ui.add_space(crate::theme::SP1);
+    }
+    if let Some((from, to)) = rename {
+        panel.rename_catalog_item(&from, &to);
+        changed = true;
+    }
+    if let Some(k) = remove {
+        panel.remove_catalog_item(k);
+        changed = true;
+    }
+    if ui
+        .button(format!("{} Agregar tipo de carga", icon::PLUS))
+        .clicked()
+    {
+        let mut n = panel.catalog.len() + 1;
+        let mut name = format!("Carga {n}");
+        while panel.catalog.iter().any(|x| x.name == name) {
+            n += 1;
+            name = format!("Carga {n}");
+        }
+        panel.catalog.push(ieestudio_project::CatalogItem {
+            name,
+            watts: 100.0,
+            kind: LoadKind::Lighting,
+        });
+        changed = true;
+    }
+    if changed {
+        panel.sync_catalog();
     }
     changed
 }
@@ -1104,6 +1190,8 @@ fn circuit_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: usize, c: us
     ];
     let focus = take_focus_description(ui.ctx());
     let board_ka = doc.project.panels[i].board.interrupting_ka;
+    let catalog = doc.project.panels[i].catalog.clone();
+    let mut pieces_changed: Vec<(String, u32)> = Vec::new();
     let circuit = &mut doc.project.panels[i].circuits[c];
     section(ui, p, "Circuito");
     changed |= id_field(ui, p, &mut circuit.id, id_problem);
@@ -1184,7 +1272,8 @@ fn circuit_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: usize, c: us
                 .changed()
             {
                 circuit.load.outlets = (n > 0).then_some(n);
-                if n > 0 {
+                // Con piezas del catálogo la potencia es la de las piezas.
+                if n > 0 && circuit.pieces.is_empty() {
                     circuit.load.power_w = Some(unit * f64::from(n) * circuit.load.power_factor);
                 }
                 changed = true;
@@ -1213,10 +1302,45 @@ fn circuit_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: usize, c: us
             );
         });
     } else {
-        property(ui, p, "Potencia", |ui| {
-            // Empieza vacía: nunca se supone una potencia (pendiente 19).
-            changed |= blank_number_or_zero(ui, ("potencia", i, c), &mut circuit.load.power_w, "W");
-        });
+        if !catalog.is_empty() {
+            section(ui, p, "Piezas del catálogo");
+            for item in &catalog {
+                let mut n = ieestudio_project::Panel::pieces_of(circuit, &item.name);
+                property(ui, p, &item.name, |ui| {
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut n)
+                                .range(0..=999)
+                                .speed(0.2)
+                                .suffix(format!(" × {:.0} W", item.watts)),
+                        )
+                        .changed()
+                    {
+                        pieces_changed.push((item.name.clone(), n));
+                    }
+                });
+            }
+        }
+        if circuit.pieces.is_empty() {
+            property(ui, p, "Potencia", |ui| {
+                // Empieza vacía: nunca se supone una potencia (pendiente 19).
+                changed |=
+                    blank_number_or_zero(ui, ("potencia", i, c), &mut circuit.load.power_w, "W");
+            });
+        } else {
+            property(ui, p, "Potencia", |ui| {
+                ui.label(
+                    RichText::new(
+                        circuit
+                            .load
+                            .power_w
+                            .map_or("—".to_string(), |w| format!("{w:.0} W")),
+                    )
+                    .monospace(),
+                )
+                .on_hover_text("Suma de las piezas del catálogo del tablero. Para capturarla a mano, deja las piezas en cero.");
+            });
+        }
     }
     changed |= load_details(ui, p, &mut circuit.load, equipment);
     section(ui, p, "Conexión");
@@ -1254,6 +1378,10 @@ fn circuit_inputs(ui: &mut egui::Ui, doc: &mut Doc, p: &Palette, i: usize, c: us
         &settings,
         current_size.as_ref(),
     );
+    for (item, n) in pieces_changed {
+        doc.project.panels[i].set_pieces(c, &item, n);
+        changed = true;
+    }
     changed
 }
 

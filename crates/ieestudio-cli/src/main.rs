@@ -15,8 +15,9 @@ Uso:
   ieestudio calcular <archivo> --json  entrega el resultado completo en JSON
   ieestudio memoria <archivo.iees> [salida.pdf]
                                        escribe la memoria de cálculo en PDF
-  ieestudio dxf <archivo.iees> [salida.dxf]
-                                       exporta el diagrama unifilar a DXF
+  ieestudio dxf <archivo.iees> [salida.dxf] [--r12]
+                                       exporta el diagrama unifilar a DXF R2010 con
+                                       bloques; --r12 lo escribe en el formato anterior
   ieestudio excel <archivo.iees> [salida.xlsx]
                                        exporta tableros, cuadro de cargas y resultados
   ieestudio importar <archivo.iees> <libro.xlsx>
@@ -39,7 +40,11 @@ fn main() -> ExitCode {
             None => Err("falta el archivo del proyecto".to_string()),
         },
         Some("dxf") => match args.get(1) {
-            Some(path) => dxf(path, args.get(2).map(String::as_str)),
+            Some(path) => {
+                let r12 = args.iter().any(|a| a == "--r12");
+                let rest: Vec<&String> = args.iter().skip(2).filter(|a| *a != "--r12").collect();
+                dxf(path, rest.first().map(|s| s.as_str()), r12)
+            }
             None => Err("falta el archivo del proyecto".to_string()),
         },
         Some("excel") => match args.get(1) {
@@ -106,11 +111,19 @@ fn report(path: &str, output: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-fn dxf(path: &str, output: Option<&str>) -> Result<(), String> {
+fn dxf(path: &str, output: Option<&str>, r12: bool) -> Result<(), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("no se pudo leer {path}: {e}"))?;
     let project = Project::from_json(&text)?;
     let result = calculate(&project)?;
-    let bytes = ieestudio_diagrams::plan(&project, &result).to_dxf();
+    let diagram = ieestudio_diagrams::plan(&project, &result);
+    for warning in &diagram.warnings {
+        eprintln!("Aviso: {warning}");
+    }
+    let bytes = if r12 {
+        diagram.to_dxf_r12()
+    } else {
+        diagram.to_dxf()
+    };
     let output = match output {
         Some(output) => std::path::PathBuf::from(output),
         None => std::path::Path::new(path).with_extension("dxf"),

@@ -168,6 +168,7 @@ fn v_las_salidas_dicen_que_faltan_circuitos() {
     let project = load(name);
     let result = calculate(&project).unwrap();
     let report = ieestudio_reports::project_source(&project, &result);
-    assert!(report.contains("falta capturar los circuitos del tablero TA-1"));
+    // La memoria lo dice como hecho del proyecto (decisión 0041).
+    assert!(report.contains("faltan los circuitos del tablero TA-1"));
     assert!(!report.contains("Datos inválidos: requiere corrección"));
 }

@@ -79,11 +79,16 @@ pub(crate) fn side_given(
     motors: Option<Given>,
     rating: Rating,
     side: &str,
+    phase: Option<crate::calc::PhaseFactor>,
 ) -> Result<Given, Error> {
     let kva = rating.kva;
-    let nominal_a = nominal_current(demanded_w, power_factor, kind, system)?;
+    let balanced_a = nominal_current(demanded_w, power_factor, kind, system)?;
+    // Fase más cargada de la carga (decisión 0038): solo la parte que sale
+    // de la carga; la capacidad del transformador es balanceada.
+    let k = phase.map_or(1.0, |f| f.k);
+    let nominal_a = balanced_a * k;
     let (load_design_a, mut steps) = match motors {
-        Some(g) => (g.design_a, g.steps),
+        Some(g) => (g.design_a * k, g.steps),
         None => {
             let continuous = nominal_a * continuous_fraction;
             (
@@ -93,11 +98,14 @@ pub(crate) fn side_given(
                     Some(demanded_w),
                     power_factor,
                     rating.volts,
-                    nominal_a,
+                    balanced_a,
                 )],
             )
         }
     };
+    if let Some(f) = &phase {
+        steps.push(crate::calc::phase_step(profile, f, balanced_a, nominal_a));
+    }
     let percent = design_percent(profile)?;
     let by_rating = rating.rated_a * percent / 100.0;
     let design_a = load_design_a.max(by_rating);

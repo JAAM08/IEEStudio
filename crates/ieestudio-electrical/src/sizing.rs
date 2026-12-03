@@ -305,6 +305,24 @@ pub fn check_conductor(
     })
 }
 
+/// Menor calibre de fase que cumple ampacidad y protección con este
+/// interruptor, sin la caída de tensión: la base del incremento proporcional
+/// de 250-122(b). Es independiente de que algún calibre cumpla la caída.
+pub fn grounding_base(profile: &Profile, input: &SizingInput, breaker_a: f64) -> Option<Size> {
+    let start = profile
+        .size_rank(&profile.parameters.smallest_circuit_size)
+        .ok()?;
+    let input = SizingInput {
+        voltage_drop: None,
+        ..input.clone()
+    };
+    profile.sizes.iter().skip(start).find_map(|c| {
+        let size = Size::new(&c.size);
+        let check = check_conductor(profile, &input, &size, breaker_a).ok()?;
+        (check.meets_ampacity() && check.protected).then_some(size)
+    })
+}
+
 /// Conductor de puesta a tierra de equipos (250-122).
 ///
 /// `ampacity_size` es el calibre de fase mínimo por ampacidad y `phase_size`
